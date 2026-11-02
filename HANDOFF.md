@@ -1,5 +1,19 @@
 # Handoff
 
+## Done: DOI queue review — 2026-11-02
+
+Reviewed all 19 pending candidates: 9 approved, 8 rejected, 2 deferred.
+Fresh-snapshot checks, all 17 receipts and status read-backs passed; approved
+DOIs have verified provenance. Final live queue is exactly 55958 and 55960,
+the prior Young–Fibonacci shared-publication cases. No arbitrary sole assignment.
+Report: `docs/DOI_QUEUE_REVIEW_2026-11-02.txt`; evidence/receipts:
+`/home/dev/.codex/review-evidence/arxiv-doi-20261102/`.
+Clean intake; only scoped API decisions and review documentation changed.
+No application/configuration changes, reassignment, or deployment; no runtime
+build required. Whitespace and receipt audit pass. Ownership released for this
+opening and the report.
+
+
 ## Full-text follow-up — DOI matches resolved, shared-DOI policy pending
 
 2026-10-23: approved 55979 after comparing the supplied Liu–Hu journal PDF

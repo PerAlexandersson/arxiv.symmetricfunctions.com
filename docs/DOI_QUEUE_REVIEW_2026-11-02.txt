@@ -1,0 +1,85 @@
+DOI queue review — 2026-11-02
+
+Scope: user-authorized review through the dedicated DOI API. No application
+changes, admin repairs, DOI reassignment, configuration changes or deployment.
+Queue at intake: 19 pending candidates; no further pagination.
+Evidence and per-decision intent/receipt/read-back records:
+/home/dev/.codex/review-evidence/arxiv-doi-20261102/
+These contain public paper metadata and evidence snapshot hashes, no credentials.
+
+APPROVE (9)
+56002 | 2005.10647v2 | 10.1515/spma-2022-0168
+  Same authors and Gauss-Jordan/neutrix error analysis, stability and Cramer
+  solution. Published title: applied to flexible systems. Publisher PDF checked.
+56011 | 2005.06373v2 | 10.65908/gja.2026.8416.1028
+  Same authors and Schur-ring enumeration for cyclic groups of orders pq/4p.
+  https://gja.intrasci.net/article_25168.html
+56014 | 2004.14490v1 | 10.1016/j.dam.2023.01.007
+  Same authors and eccentricity bounds for girth-six/(C4,C5)-free graphs;
+  final version also includes Wiener-index bounds and degree refinements.
+  https://www.sciencedirect.com/science/article/abs/pii/S0166218X23000082
+56017 | 2003.12701v1 | 10.1016/j.ejc.2022.103548
+  Same author, Simonovits method and Xiao–Katona–Xiao–Zamora conjecture;
+  title changes power parameter k to p.
+  https://www.sciencedirect.com/science/article/pii/S0195669822000440
+56022 | 2002.11489v2 | 10.3934/math.2020282
+  Exact title/abstract. Publisher confirms sole author Guoqing Wang;
+  spurious extra Crossref author is an affiliation.
+  https://www.aimspress.com/article/doi/10.3934/math.2020282
+56039 | 1912.11148v1 | 10.61091/ojac-1802
+  Keith–Munagi; same semi-m-Pell/weakly-unimodal compositions and congruences.
+  Crossref extra authors are affiliations; Binary changed to Power in title.
+  https://combinatorialpress.com/article/ojac/vol18/276.pdf
+56042 | 1911.08558v1 | 10.3390/math11122712
+  Same authors (reordered), O-shaped supergrid Hamiltonian connectivity and
+  linear-time longest-path algorithm. Publisher notes its arXiv preprint.
+  https://www.mdpi.com/2227-7390/11/12/2712
+56043 | 1911.06403v2 | 10.1016/j.dam.2025.06.061
+  Same authors/results; published bounds improved (bipartite factor below 3,
+  biplanarity threshold 11 rather than 10).
+  https://www.sciencedirect.com/science/article/pii/S0166218X25003774
+56050 | 1909.05609v1 | 10.1080/03081087.2021.2015274
+  All four authors match in Crossref, near-identical title with grammatical
+  pluralization. Publisher page automated access returned 403; Crossref read.
+  https://api.crossref.org/works/10.1080/03081087.2021.2015274
+
+REJECT (8; distinct works, not uncertainty)
+56005 | 2604.28033v1 | 10.2139/ssrn.7434513
+  arXiv minimizes average maximal-matching size; SSRN maximizes it, with
+  different bounds and extremizers.
+  https://papers.ssrn.com/sol3/papers.cfm?abstract_id=7434513
+56016 | 2003.14233v1 | 10.1016/j.dam.2021.09.015
+  Masih–Zaker publication cites the solo Zaker arXiv paper separately as ref 16.
+  https://www.sciencedirect.com/science/article/pii/S0166218X21003905
+56019 | 2605.00710v1 | 10.1007/978-3-032-11835-6_16
+  WG 2025 chapter handles 3-edge-connected cubic graphs, matching 2503.00263;
+  new paper improves prior work to all bridgeless cubic graphs via 2-edge cuts.
+  https://link.springer.com/chapter/10.1007/978-3-032-11835-6_16
+56035 | 2001.03883v1 | 10.1007/s00233-017-9890-5
+  DOI is 2017 general Adian paper (1702.04436). Candidate one-relation paper
+  cites it separately as ref 4; checked cached exact arXiv text.
+  https://link.springer.com/article/10.1007/s00233-017-9890-5
+56044 | 1910.11806v1 | 10.1016/j.ejc.2014.01.011
+  DOI is earlier abelian-permutation-group paper (1303.1290), not later
+  simple-group classification. Crossref plus both queue abstracts checked.
+56049 | 1909.06060v1 | 10.1186/s13662-016-0764-z
+  DOI concerns Daehee/Bernoulli (1503.00104), not Changhee with coauthor Cakic.
+  https://link.springer.com/article/10.1186/s13662-016-0764-z
+56055 | 2605.02298v1 | 10.1002/rsa.70086
+  DOI is sampling entropy (2503.18518); candidate is discrepancy approximation.
+  https://onlinelibrary.wiley.com/doi/10.1002/rsa.70086
+56057 | 1908.10845v2 | 10.1016/j.jalgebra.2019.08.039
+  DOI is all symbolic powers of unicyclic graphs. Candidate is small powers
+  of general graphs, and cites unicyclic paper separately as ref 29.
+  Cached v2 text and publisher abstract checked.
+  https://www.sciencedirect.com/science/article/pii/S0021869319305265
+
+DEFER (2, unchanged)
+55958 | 2012.08107v2 and 55960 | 2012.07447v3
+  Both contribute to 10.1134/s1234567826030018, confirmed by previous full-text
+  review. API prohibits sharing one DOI between paper records. No arbitrary
+  sole assignment or false rejection; needs shared-publication policy.
+
+Verification: fresh snapshot compared with intake immediately before every
+write; receipt retained; status and approved DOI/provenance read back.
+No runtime files changed, so application build/tests are not required.
