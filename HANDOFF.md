@@ -1,5 +1,24 @@
 # Handoff
 
+## Done: DOI queue identity review — 2026-11-06
+
+SymCat worker releases this opening and `docs/DOI_QUEUE_REVIEW_2026-11-06.txt`.
+Reviewed all 62 candidates: 44 approved, 12 rejected, six pending solely for
+assignment/shared-publication handling. All 56 receipts and read-backs verified;
+final IDs: 55958, 55960, 56175, 56264, 56405, 56531.
+Fresh Crossref evidence for all 62; full-text follow-up cached as papers 816--818.
+Evidence/receipts: `/home/dev/.codex/review-evidence/arxiv-doi-20261106/`.
+Exact wrong-assignment corrections: reflective tilings DOI belongs to 1905.09268,
+not 1906.03759; lower trace bounds DOI belongs to 1905.03031, not 2009.03296;
+reversal-model DOI belongs to 1903.08774, not 1808.02653. Dedicated API cannot
+reassign. Shared Young-Fibonacci and partial Cayley publication associations
+also cannot be represented by its single-DOI ownership model. Details in report.
+Found final tree-ranking DOI 10.1109/TCBB.2022.3229827; rejected queued Research
+Square version. Inserting the replacement needs editorial metadata capability.
+Clean intake; no application/configuration changes, admin repairs or deployment.
+Whitespace and receipt checks pass; no runtime build needed.
+
+
 ## Done: DOI queue review — 2026-11-02
 
 Reviewed all 19 pending candidates: 9 approved, 8 rejected, 2 deferred.

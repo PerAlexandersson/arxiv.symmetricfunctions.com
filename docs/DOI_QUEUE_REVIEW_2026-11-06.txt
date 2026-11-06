@@ -1,0 +1,145 @@
+DOI queue review — 2026-11-06
+
+Scope: user-authorized matching through the dedicated DOI review API.
+62 pending candidates at intake, no further pagination. Final decisions:
+44 approve, 12 reject, 6 pending assignment/shared-publication handling.
+No application/configuration changes, deployment, admin
+repairs, or DOI reassignment.
+
+Evidence directory (persistent, outside the repository):
+/home/dev/.codex/review-evidence/arxiv-doi-20261106/
+queue-before.json and all 62 ID-crossref.json files retain the evidence.
+review-plan.json contains each arXiv ID, DOI, decision and individual reason.
+Each applied decision has fresh before, intent, receipt and after JSON files.
+queue-after.json records the first-pass pending queue; followup-after.json
+records the final queue. followup-plan.json contains six additional decisions.
+No credentials are included.
+An initial Crossref 429 was resolved by serialized, paced metadata requests.
+
+FIRST-PASS APPROVALS (40)
+56071 56075 56076 56101 56131 56143 56144 56228 56268 56281
+56282 56285 56296 56302 56305 56331 56340 56365 56380 56384
+56386 56392 56393 56409 56412 56422 56425 56434 56436 56438
+56441 56454 56465 56486 56493 56524 56532 56536 56540 56551
+
+All publication identities checked against fresh publisher-deposited Crossref
+records, comparing titles/authors and abstracts where available. Title changes
+that affect scope were checked against abstracts or primary full-text records:
+- 56144: same small-q index-0 and index-2 scattered polynomial classifications.
+  https://backend.orbit.dtu.dk/ws/files/262409904/Bartoli_Montanucci_postprint.pdf
+- 56228: author-uploaded journal text resolves truncated Karpagavalli surname.
+  https://www.researchgate.net/publication/332817944_Reduction_of_Quasi-Lattices_to_Lattices
+- 56281: same Hamming percolation asymptotic; final paper adds triangular graphs.
+  https://www.sciencedirect.com/science/article/pii/S0195669820301761
+- 56305, 56340, 56392, 56441: matching detailed publisher abstracts resolve
+  shortened/expanded titles (algebras, HV-palindromes, p-adic curves, cyclic codes).
+- 56422: renamed non-bipartite-map paper has same odd-angulation theorem.
+  https://ahl.centre-mersenne.org/item/AHL_2021__4__653_0/
+- 56434: same geometric-seed construction and rank-three affine lattice result;
+  final paper extends finite-type treatment.
+  https://www.sciencedirect.com/science/article/pii/S0393044023000633
+- 56296 and 56409: extra Crossref author entries are affiliations, not people.
+- 56143: arXiv Yeeo is a typo for Anders Yeo; title and abstract agree.
+- 56285: publisher abstract resolves corrupted FIN parameter in title.
+- 56465: Crossref stores John as Gauci's suffix; all three identities match.
+- 56540: Jamie/A. J. Radcliffe name variation; detailed abstract agrees.
+- 56524: comment refers to an earlier extended abstract, not the present full
+  arXiv paper; journal title, all authors, and Hamilton Berge result agree.
+- 56071, 56131, 56412: published book/conference chapters, not journal articles.
+
+FIRST-PASS REJECTIONS (10; different works)
+56065: MRD-code dimension, not q-Steiner-system dimension; different coauthors.
+56067: earlier bilateral Bailey paper 2501.12211, not asymmetric sequel.
+56072: braid matroids 2303.02253, not later Dowling-geometries generalization.
+56186: original 2013 majorization paper, not 2019 correction of its proof.
+56204: crossed hexagonal chains, not crossed polyomino/K4 chains.
+56224: P10-free graphs, not S(1,1,5)-free graphs; separate 1908.00978 record.
+56245: complete graphs 1711.05013, not multi-k-partite k-hypergraphs.
+56279: original covering-number-three paper 2207.05487, not sequel II.
+56289: orthogonal Grassmannian/OBRSK, not symplectic Grassmannian; different authors.
+56549: survey of designs via special functions/codes, not direct polynomial
+  constructions. Author-hosted published version:
+  https://cse.hkust.edu.hk/faculty/cding/JOURNALS/ccds201.pdf
+
+FIRST-PASS DEFERRED CASES (12; superseded below)
+55958, 55960: previous full-text review established shared Young-Fibonacci
+  publication; API cannot assign one DOI to both records. Policy unresolved.
+56079: extended arXiv versus explicitly identified conference precursor;
+  needs publication-version policy, not a false mismatch rejection.
+56175: reflective tilings DOI 10.1016/j.disc.2021.112390 is currently verified
+  on central tilings 1906.03759. Candidate matches title; reassignment needed.
+56261: journal adds Frederic Havet; full-text continuity check needed.
+56264: lower-bounds DOI 10.1214/20-aihp1089 is currently assigned to upper
+  bounds 2009.03296. Candidate matches title/abstract; reassignment needed.
+56315: matching Research Square posted-content DOI, not a journal publication.
+  Do not assign it as a verified published version without policy clarification.
+56391: 125-page arXiv classification versus shorter 'Some' maps paper;
+  check full-text scope before assignment.
+56405: explicitly a small part of combined small-diameter paper 2109.13849,
+  which already owns the DOI. No arbitrary reassignment or false rejection.
+56531: reversal-model DOI 10.1016/j.dam.2019.10.012 is currently assigned to
+  block-transposition conference paper 1808.02653. Assignment repair needed.
+56559: publication adds Qiyao Chen; full-text continuity check needed.
+56566: related Cayley papers; DOI already verified on 1803.08518. Full-text
+  consolidation and assignment review needed; conflict alone is not rejection.
+
+Verification: fresh evidence snapshot checked immediately before each decision;
+receipts retained; status and approved DOI/verified provenance read back.
+Final queue contains exactly the six assignment/shared-publication IDs below.
+No runtime files
+changed, so application build/tests are not needed for this editorial review.
+
+FOLLOW-UP: user requested resolving publication identities, not stopping at
+metadata differences. Four additional approvals and two rejections:
+
+56079 APPROVE: cached arXiv abstract/first-page note explicitly identifies
+  the conference article as its earlier version (reference 21), explaining
+  the added cubic-time algorithm. DOI is the published SYNASC conference
+  version; it is not a claim that every added result appeared there.
+56261 APPROVE: full HAL author manuscript cached as paper-cache 816.
+  Theorems 1.4, 1.8, 1.9 match the preprint's weight and complexity results;
+  additional author Havet accompanies new bounds and monotonicity sections.
+  https://hal.inria.fr/hal-03035385/file/semi-proper.pdf
+56391 APPROVE: publisher confirms identical classification up to 12 vertices,
+  automorphisms and transitivity; explicitly cites the long arXiv as ref 5.
+  Four-page short communication versus long proof version, not unrelated work.
+  https://link.springer.com/article/10.1007/s40009-020-01026-7
+56559 APPROVE: cached arXiv v4 internal title already says caterpillar-Halin;
+  published abstract matches overlap recurrence and explicit genus 0,1,2
+  formulas. Qiyao Chen is added to the published author list.
+  https://link.springer.com/article/10.1007/s40840-021-01084-0
+56315 REJECT wrong_version: Research Square preprint is not the final DOI.
+  Final publication is 10.1109/TCBB.2022.3229827, IEEE/ACM TCBB 20(3),
+  2349-2355 (2023). Publisher PDF cached as paper-cache 818 and read.
+  Same authors and linear-delay algorithm. Candidate API cannot insert
+  this replacement DOI; needs editorial metadata update.
+  https://ieeexplore.ieee.org/ielx7/8857/10144451/09991064.pdf
+56566 REJECT wrong_work: published text (cache 817), conclusion and ref 2,
+  explicitly identifies SANDGAL 2019 as a separate extension to semilattices,
+  commutative monoids and abelian groups. Similar titles hid different works.
+  https://dmtcs.episciences.org/4956/pdf
+
+EXACT REMAINING MAPPINGS (6 queue rows; not six unresolved identities)
+56175: 10.1016/j.disc.2021.112390 belongs to 1905.09268 (reflective), not
+  currently assigned 1906.03759 (central). Publisher abstract confirms.
+  https://www.sciencedirect.com/science/article/pii/S0012365X21001035
+56264: 10.1214/20-aihp1089 belongs to 1905.03031 (lower bounds), not
+  currently assigned 2009.03296 (upper bounds). Fresh Crossref abstract
+  matches the lower-bound exponents. Upper-bound manuscript separately:
+  https://people.maths.ox.ac.uk/~chase/tr_upper.pdf
+56531: 10.1016/j.dam.2019.10.012 belongs to 1903.08774 (reversal), not
+  currently assigned 1808.02653 (block transposition).
+  https://www.sciencedirect.com/science/article/pii/S0166218X19304627
+  https://ceur-ws.org/Vol-2113/paper12.pdf
+56405: 1904.06696 is explicitly a partial predecessor of 2109.13849, the
+  joint small-diameter paper which correctly owns 10.37236/10757.
+  https://www.combinatorics.org/ojs/index.php/eljc/article/view/v29i2p12
+55958, 55960: two Young-Fibonacci preprints contribute to one publication,
+  as established by the previous cached full-text comparison. Keep both
+  associations rather than arbitrarily choosing a sole owner.
+
+The dedicated credential cannot transfer an assigned DOI or associate one
+DOI with multiple paper records. The three wrong assignments above require
+authorized admin repair; the partial/shared publications require a relationship
+policy or support for multiple associations. Neither limitation is evidence
+of a wrong match. No admin workaround, new credentials or code change made.
