@@ -1,5 +1,23 @@
 # Handoff
 
+## Verified source fix — Crossref rate limits in the production cron, 2026-11-30
+
+Production's November 28 arXiv fetch processed 213 records. The DOI stage
+then hit HTTP 429 on 35 lookups, which remain eligible for retry. The scheduled
+fetch still runs at 06:30 server time Tuesday through Saturday.
+
+The DOI client supplies Crossref's `mailto` parameter and spaces batch requests
+by at least 1.1 seconds. Scheduled DOI lookups retry a 429 once after a short
+`Retry-After` or a five-second fallback. A repeated 429 or a wait over 60 seconds
+defers the rest of the batch and leaves the cron failure visible. The web lookup
+remains single-attempt.
+
+Verification: 199 Python tests run, including three rate-limit regressions;
+two opt-in database tests skipped. Cron shell syntax and whitespace checks pass.
+A read-only query from the hosting server returned HTTP 200 in the Crossref
+polite search pool. Source only, pending deployment. Ownership released for
+`src/doi_lookup.py`, `tests/test_doi_lookup.py`, and this entry.
+
 ## Done: DOI queue identity review — 2026-11-06
 
 SymCat worker releases this opening and `docs/DOI_QUEUE_REVIEW_2026-11-06.txt`.

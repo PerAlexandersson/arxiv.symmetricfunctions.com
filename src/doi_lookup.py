@@ -14,7 +14,8 @@ Usage:
 """
 
 import argparse
-from datetime import date
+from datetime import date, timezone
+from email.utils import parsedate_to_datetime
 import re
 import sys
 import time
@@ -32,8 +33,11 @@ from title_matching import (
 from site_stats import mark_index_cache_dirty
 
 CROSSREF_API = "https://api.crossref.org/works"
-USER_AGENT = "arxiv-symmetricfunctions/1.0 (mailto:per.alexandersson@math.su.se)"
-REQUEST_DELAY = 0.5  # seconds between Crossref requests
+CROSSREF_CONTACT = "per.alexandersson@math.su.se"
+USER_AGENT = f"arxiv-symmetricfunctions/1.0 (mailto:{CROSSREF_CONTACT})"
+REQUEST_DELAY = 1.1  # allow for the public search pool's one request per second
+CROSSREF_BACKOFF = 5
+MAX_CROSSREF_BACKOFF = 60
 DEFAULT_BATCH_SIZE = 250
 DEFAULT_MIN_AGE_DAYS = 180
 DEFAULT_RECHECK_DAYS = 180
@@ -208,26 +212,57 @@ def rank_crossref_matches(title, authors, year, items, paper_published_date=None
     return ranked
 
 
-def query_crossref(title, first_author_last):
+class CrossrefRateLimited(Exception):
+    """The batch should defer its remaining Crossref requests."""
+
+
+def _crossref_retry_delay(value):
+    try:
+        seconds = int(value)
+    except (TypeError, ValueError):
+        try:
+            retry_at = parsedate_to_datetime(value or '')
+        except ValueError:
+            return CROSSREF_BACKOFF
+        if retry_at.tzinfo is None:
+            retry_at = retry_at.replace(tzinfo=timezone.utc)
+        seconds = retry_at.timestamp() - time.time()
+    return max(CROSSREF_BACKOFF, seconds)
+
+
+def query_crossref(title, first_author_last, *, retry_rate_limit=False):
     """Query Crossref, returning results or ``None`` on request failure.
 
     An empty list is a successful lookup with no matches.  Keeping failures
     distinct prevents callers from recording a transient 429/network error as
-    a completed DOI check.
+    a completed DOI check. Batch runs may retry a 429 once and defer remaining
+    lookups if the rate limit persists or requires a longer wait.
     """
     params = {
         'query.bibliographic': title,
         'rows': 3,
+        'mailto': CROSSREF_CONTACT,
     }
     if first_author_last:
         params['query.author'] = first_author_last
     try:
-        resp = requests.get(
-            CROSSREF_API, params=params, timeout=15,
-            headers={'User-Agent': USER_AGENT}
-        )
-        resp.raise_for_status()
-        return resp.json().get('message', {}).get('items', [])
+        attempts = 2 if retry_rate_limit else 1
+        for attempt in range(attempts):
+            response = requests.get(
+                CROSSREF_API, params=params, timeout=15,
+                headers={'User-Agent': USER_AGENT},
+            )
+            if response.status_code != 429 or not retry_rate_limit:
+                response.raise_for_status()
+                return response.json().get('message', {}).get('items', [])
+            delay = _crossref_retry_delay(response.headers.get('Retry-After'))
+            if attempt or delay > MAX_CROSSREF_BACKOFF:
+                raise CrossrefRateLimited
+            print(f"    Crossref returned HTTP 429; retrying in {delay:g}s.",
+                  file=sys.stderr)
+            time.sleep(delay)
+    except CrossrefRateLimited:
+        raise
     except Exception as e:
         print(f"    Crossref error: {e}", file=sys.stderr)
         return None
@@ -363,8 +398,14 @@ def main(argv=None):
                 if hasattr(paper['published_date'], 'year')
                 else int(str(paper['published_date'])[:4]))
 
-        items = query_crossref(paper['title'], first_last)
         stats['queried'] += 1
+        try:
+            items = query_crossref(paper['title'], first_last, retry_rate_limit=True)
+        except CrossrefRateLimited:
+            stats['errors'] += 1
+            print(f"  {paper['arxiv_id']}  Crossref rate limit; deferring this "
+                  "and all remaining DOI lookups.", file=sys.stderr)
+            break
         if items is None:
             stats['errors'] += 1
             print(

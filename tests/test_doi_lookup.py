@@ -178,6 +178,61 @@ class NormalizeTests(unittest.TestCase):
                                return_value=response):
             self.assertEqual([], query_crossref('A title', 'Author'))
 
+    def test_batch_crossref_retries_using_retry_after_and_polite_contact(self):
+        limited = mock.Mock(status_code=429, headers={'Retry-After': '12'})
+        success = mock.Mock(status_code=200)
+        success.json.return_value = {'message': {'items': [{'DOI': '10.1234/example'}]}}
+        with mock.patch.object(doi_lookup_module.requests, 'get',
+                               side_effect=[limited, success]) as get, \
+                mock.patch.object(doi_lookup_module.time, 'sleep') as sleep, \
+                contextlib.redirect_stderr(io.StringIO()):
+            items = query_crossref('A title', 'Author', retry_rate_limit=True)
+
+        self.assertEqual([{'DOI': '10.1234/example'}], items)
+        sleep.assert_called_once_with(12)
+        self.assertEqual(2, get.call_count)
+        self.assertEqual(doi_lookup_module.CROSSREF_CONTACT,
+                         get.call_args.kwargs['params']['mailto'])
+
+    def test_batch_crossref_defers_long_retry_after(self):
+        limited = mock.Mock(status_code=429, headers={'Retry-After': '120'})
+        with mock.patch.object(doi_lookup_module.requests, 'get',
+                               return_value=limited) as get, \
+                mock.patch.object(doi_lookup_module.time, 'sleep') as sleep:
+            with self.assertRaises(doi_lookup_module.CrossrefRateLimited):
+                query_crossref('A title', 'Author', retry_rate_limit=True)
+
+        self.assertEqual(1, get.call_count)
+        sleep.assert_not_called()
+
+    def test_persistent_rate_limit_defers_rest_of_batch_without_marking_checked(self):
+        cursor = mock.Mock()
+        connection = mock.Mock()
+        connection.cursor.return_value = cursor
+        paper = {'id': 7, 'arxiv_id': '2401.00007v1', 'title': 'First paper',
+                 'published_date': '2024-01-02'}
+        another_paper = dict(paper, id=8, title='Second paper')
+        limited = mock.Mock(status_code=429, headers={})
+        with mock.patch.object(doi_lookup_module.pymysql, 'connect',
+                               return_value=connection), \
+                mock.patch.object(doi_lookup_module, 'get_papers_needing_doi',
+                                  return_value=[paper, another_paper]), \
+                mock.patch.object(doi_lookup_module, 'get_paper_authors',
+                                  return_value=[]), \
+                mock.patch.object(doi_lookup_module.requests, 'get',
+                                  return_value=limited) as get, \
+                mock.patch.object(doi_lookup_module.time, 'sleep') as sleep, \
+                contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(1, doi_lookup_module.main(['--batch', '2']))
+
+        self.assertEqual(['First paper', 'First paper'], [
+            call.kwargs['params']['query.bibliographic'] for call in get.call_args_list
+        ])
+        sleep.assert_called_once_with(doi_lookup_module.CROSSREF_BACKOFF)
+        cursor.execute.assert_not_called()
+        connection.close.assert_called_once()
+
     def test_failed_crossref_request_leaves_paper_eligible(self):
         cursor = mock.Mock()
         connection = mock.Mock()
