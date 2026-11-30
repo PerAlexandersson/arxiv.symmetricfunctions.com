@@ -1,6 +1,6 @@
 # Handoff
 
-## Verified source fix — Crossref rate limits in the production cron, 2026-11-30
+## Deployed — Crossref rate limits in the production cron, 2026-11-30
 
 Production's November 28 arXiv fetch processed 213 records. The DOI stage
 then hit HTTP 429 on 35 lookups, which remain eligible for retry. The scheduled
@@ -12,11 +12,21 @@ by at least 1.1 seconds. Scheduled DOI lookups retry a 429 once after a short
 defers the rest of the batch and leaves the cron failure visible. The web lookup
 remains single-attempt.
 
-Verification: 199 Python tests run, including three rate-limit regressions;
+Deployed `src/doi_lookup.py` from `9f8fefa` at 23:42 CET on the shared host,
+under the cron lock. Verified the production checksum, compiled with the cron
+Python 3.9 and Passenger Python 3.11, and requested a Passenger restart. The
+previous file is in the host-private backup directory
+`~/.local/state/arxiv-symmetricfunctions/code-backups/doi-9f8fefa.uTixTA/`.
+The cron wrapper checksum and schedule match the preflight. There were no
+configuration or database writes and no manual cron run.
+
+Verification: 197 Python tests passed, including three rate-limit regressions;
 two opt-in database tests skipped. Cron shell syntax and whitespace checks pass.
-A read-only query from the hosting server returned HTTP 200 in the Crossref
-polite search pool. Source only, pending deployment. Ownership released for
-`src/doi_lookup.py`, `tests/test_doi_lookup.py`, and this entry.
+The deployed client returned three works in a read-only Crossref query using
+the cron interpreter. Homepage, search, paper and status APIs, and admin login
+responded successfully. Next scheduled run is December 1 at 06:30 CET.
+Ownership released for `src/doi_lookup.py`, `tests/test_doi_lookup.py`, and this
+entry.
 
 ## Done: DOI queue identity review — 2026-11-06
 
