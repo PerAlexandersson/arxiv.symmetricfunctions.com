@@ -1,5 +1,21 @@
 # Handoff
 
+## Restored — production CSS and JavaScript, 2026-12-01
+
+Apache returned HTTP 500 for `/static/` and logged `SecRuleEngine not allowed
+here` in its archived December error log. The static `.htaccess` was dated
+October 10 and matched the local deployment template before the repair. Removed
+the rejected ModSecurity overrides from the private `deployment/static_htaccess`
+template and installed only that file. Retained the existing MIME and compression
+directives. Previous configuration saved on the host in
+`~/.local/state/arxiv-symmetricfunctions/code-backups/static-20261201.Tjhxtb/`.
+
+All four live CSS files and the main JavaScript file return HTTP 200 with the
+correct media types and source checksums. Homepage, admin login, and status API
+return HTTP 200. Verification includes static asset requests, which the November
+30 DOI deployment smoke check omitted. Ownership released for the private
+deployment template and this entry.
+
 ## Deployed — Crossref rate limits in the production cron, 2026-11-30
 
 Production's November 28 arXiv fetch processed 213 records. The DOI stage
@@ -24,7 +40,8 @@ Verification: 197 Python tests passed, including three rate-limit regressions;
 two opt-in database tests skipped. Cron shell syntax and whitespace checks pass.
 The deployed client returned three works in a read-only Crossref query using
 the cron interpreter. Homepage, search, paper and status APIs, and admin login
-responded successfully. Next scheduled run is December 1 at 06:30 CET.
+responded successfully. The December 1 run completed at 06:38 CET with all
+250 DOI lookups and zero request errors.
 Ownership released for `src/doi_lookup.py`, `tests/test_doi_lookup.py`, and this
 entry.
 
