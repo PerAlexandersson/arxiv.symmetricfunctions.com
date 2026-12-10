@@ -1,5 +1,12 @@
 # Handoff
 
+## Committed (not deployed) — TeX residue in author names, 2026-12-10
+
+arXiv lists 2612.15027's author as `Paul M{ü}cksch`. `utils.clean_author_name` (decodes TeX accents/letters,
+drops braces) now runs at ingestion (4a63699, pushed); 204 tests pass. Stored names need
+`src/clean_author_names.py` (dry run; `--apply` renames or merges). Local DB was unreachable from Docker, so
+the dry run is untested on data. Production: deploy code, then dry run, then `--apply` — awaiting Per's go.
+
 ## Restored — production CSS and JavaScript, 2026-12-01
 
 Apache returned HTTP 500 for `/static/` and logged `SecRuleEngine not allowed
