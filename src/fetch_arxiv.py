@@ -30,7 +30,7 @@ from arxiv_oai import PoliteRequester, fetch_oai_papers, fetch_rss_ids
 from config import DB_CONFIG, validate_config
 from publication import normalize_doi
 from site_stats import refresh_site_stats
-from utils import slugify, split_arxiv_id_version
+from utils import clean_author_name, slugify, split_arxiv_id_version
 
 # Max results per query
 MAX_RESULTS_RECENT = 500
@@ -217,7 +217,9 @@ def insert_or_update_paper(cursor, paper):
     
     # Handle authors
     for order, author in enumerate(paper.authors, start=1):
-        author_name = str(author)
+        author_name = clean_author_name(str(author))
+        if not author_name:
+            continue
         author_slug = slugify(author_name)
 
         # Insert author if not exists (or get existing ID)

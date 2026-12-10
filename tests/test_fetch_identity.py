@@ -45,6 +45,17 @@ def fake_paper(version, doi=None):
 
 
 class FetchIdentityTests(unittest.TestCase):
+    def test_author_names_are_cleaned_before_storage(self):
+        cursor = FakeCursor([(17, '2608.12345v1', 1, None, None, None)])
+        paper = fake_paper(2)
+        paper.authors = ['Paul M{ü}cksch']
+        insert_or_update_paper(cursor, paper)
+        stored = next(
+            params for query, params in cursor.queries
+            if 'INSERT INTO authors' in query
+        )
+        self.assertEqual(('Paul Mücksch', 'paul-mucksch'), stored)
+
     def test_new_revision_keeps_stable_paper_id_for_saved_lists(self):
         cursor = FakeCursor([
             (17, '2608.12345v1', 1, None, None, None),

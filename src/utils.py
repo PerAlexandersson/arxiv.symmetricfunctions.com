@@ -20,6 +20,59 @@ def slugify(name):
     return s
 
 
+# ── Author names from arXiv metadata ──────────────────────────────────────────
+
+# Combining characters for TeX accent commands (\"u, \'{e}, \v s, ...).
+_TEX_ACCENTS = {
+    '"': '\u0308', "'": '\u0301', '`': '\u0300', '^': '\u0302', '~': '\u0303',
+    '=': '\u0304', '.': '\u0307', 'u': '\u0306', 'v': '\u030c', 'H': '\u030b',
+    'c': '\u0327', 'k': '\u0328', 'r': '\u030a', 'd': '\u0323', 'b': '\u0331',
+}
+# TeX commands for special letters (\o, \ss, \l, ...).
+_TEX_LETTERS = {
+    'ss': 'ß', 'o': 'ø', 'O': 'Ø', 'l': 'ł', 'L': 'Ł', 'aa': 'å', 'AA': 'Å',
+    'ae': 'æ', 'AE': 'Æ', 'oe': 'œ', 'OE': 'Œ', 'i': 'ı', 'j': 'ȷ', 'dh': 'ð',
+    'DH': 'Ð', 'th': 'þ', 'TH': 'Þ', 'ng': 'ŋ', 'NG': 'Ŋ',
+}
+# A symbol accent (\" \' ...) takes the next letter directly; a letter accent
+# (\v \c ...) needs braces or a space.  The base may be a dotless \i or \j
+# or a letter that already carries an accent.
+_TEX_ACCENT_RE = re.compile(
+    r"\\(?:(?P<sym>[\"'`^~=.])|(?P<let>[uvHckrdb])(?![A-Za-z]))"
+    r"\s*(?:\{\s*(?P<braced>\\[ij]|[^\W\d_])\s*\}|(?P<bare>\\[ij](?![A-Za-z])\s*|[^\W\d_]))"
+)
+_TEX_LETTER_RE = re.compile(
+    r"\\(" + "|".join(sorted(_TEX_LETTERS, key=len, reverse=True)) + r")(?![A-Za-z])\s*(?:\{\})?"
+)
+
+
+def clean_author_name(name):
+    """Turn a TeX-flavoured arXiv author name into plain Unicode text.
+
+    arXiv keeps the grouping braces of a name such as ``M{\\"u}cksch`` after
+    converting the accent, giving ``M{ü}cksch``.  We decode TeX accent and
+    letter commands, drop the remaining braces and collapse whitespace, so
+    ``M{ü}cksch``, ``M{\\"u}cksch`` and ``M\\"{u}cksch`` all become ``Mücksch``.
+    """
+    if not name:
+        return ''
+    text = str(name)
+
+    def accent(match):
+        base = (match.group('braced') or match.group('bare')).strip()
+        base = {'\\i': 'i', '\\j': 'j'}.get(base, base)
+        mark = _TEX_ACCENTS[match.group('sym') or match.group('let')]
+        return unicodedata.normalize('NFC', base + mark)
+
+    previous = None
+    while previous != text:  # inner accents first, as in \~{\^e}
+        previous, text = text, _TEX_ACCENT_RE.sub(accent, text)
+    text = _TEX_LETTER_RE.sub(lambda m: _TEX_LETTERS[m.group(1)], text)
+    text = text.replace('{', '').replace('}', '').replace('~', ' ')
+    text = re.sub(r'\s+', ' ', text).strip()
+    return unicodedata.normalize('NFC', text)
+
+
 # ── BibTeX helpers ─────────────────────────────────────────────────────────────
 
 def protect_capitals_for_bibtex(title):
