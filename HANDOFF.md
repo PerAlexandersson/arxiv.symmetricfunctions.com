@@ -1,5 +1,16 @@
 # Handoff
 
+## Completed — production DOI queue, 2026-12-16
+
+Released HANDOFF.md and docs/DOI_QUEUE_REVIEW_2026-12-16.txt.
+Reviewed all 215 via the dedicated API. Verified 150 approvals, 54
+rejections, all 204 receipts and read-backs, and the 11 unchanged pending
+records. Five need assignment review, four involve related versions and two
+have full article DOIs preferable to the proposed proceedings versions.
+No admin actions, reassignments, runtime edits or deployment.
+Evidence, decisions and read-backs in /home/dev/.codex/review-evidence/arxiv-doi-20261216/.
+See plan.json, receipts/, after/, pending.json and DOI-review-2026-12-16.csv.
+
 ## Committed (not deployed) — TeX residue in author names, 2026-12-10
 
 arXiv lists 2612.15027's author as `Paul M{ü}cksch`. `utils.clean_author_name` (decodes TeX accents/letters,

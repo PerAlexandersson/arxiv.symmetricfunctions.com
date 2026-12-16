@@ -1,0 +1,112 @@
+DOI candidate review — 2026-12-16
+
+We reviewed all 215 pending candidates for 215 preprints and 213 distinct
+DOIs. We approved 150, rejected 54 and left 11 pending. The 33 candidates
+with existing assignments elsewhere account for 24 rejections and nine
+pending cases. We made no reassignments or changes through the admin UI.
+
+We compared the preprints with fresh Crossref records for every candidate.
+For changes of title, authors or scope we also checked publisher abstracts,
+references and preprint versions. For example, 57093 has the same displayed
+title as the proposed publication, but reference 14 of the three-author
+paper identifies the two-author Discrete Mathematics work in the preprint.
+For 57416 the final paragraph of the publisher abstract confirms both
+rectangular-grid running times and the extension to three dimensions.
+https://www.mdpi.com/2227-7390/10/2/193
+https://link.springer.com/article/10.1007/s11227-016-1811-y
+
+The dedicated API accepted 204 decisions. We checked every receipt and
+read back the candidate status, DOI and provenance. All 150 approvals
+show verified provenance. All 54 rejections left paper assignments unchanged.
+The final pending queue matches the 11 unchanged evidence snapshots below.
+
+Assignment review (5)
+---------------------
+56619  10.1007/s00373-021-02381-y
+The assigned 2012.10362 is withdrawn. Its author identifies it as an
+accidental duplicate of 1903.02523, the candidate to retain.
+https://arxiv.org/abs/2012.10362
+
+56936  10.1007/s10801-020-00960-5
+The Springer article matches 1901.01619, A Homotopy Category for Graphs.
+The current holder 2012.05378, Homotopy Covers of Graphs, has its own DOI,
+10.5614/ejgta.2026.14.1.1.
+https://link.springer.com/article/10.1007/s10801-020-00960-5
+https://www.ejgta.org/index.php/ejgta/article/view/2107
+
+56967  10.1016/j.disc.2020.111875
+The Discrete Mathematics paper matches 1812.11010. The assigned 2405.03477
+is Huang's later paper on even and odd compositions.
+https://www.sciencedirect.com/science/article/pii/S0012365X20300674
+https://cs.uwaterloo.ca/journals/JIS/VOL27/Huang/huang9.html
+
+57003  10.1007/s00029-023-00831-4
+The assigned 1904.02754 identifies itself as an FPSAC extended abstract
+of 1812.08345. The latter is the full paper linked to the Selecta article.
+https://arxiv.org/abs/1904.02754
+https://openalex.org/W2904837571
+
+57432  10.1016/j.dam.2015.11.004
+The published title and five authors match 1406.0940. The assigned
+1501.03591 is withdrawn. Its withdrawal notice points to 1601.01188.
+Check the overlapping records before moving this DOI.
+https://arxiv.org/abs/1501.03591
+https://www.sciencedirect.com/science/article/pii/S0166218X15005430
+
+Overlapping and split publications (4)
+--------------------------------------
+56639  10.1002/jgt.22644
+2201.00185 is the expanded first part of 1903.01358 and lists this DOI.
+https://arxiv.org/abs/2201.00185
+
+57004  10.20429/tag.2022.090104
+2206.08580 gives the published journal reference and records overlap with
+1812.08382 on signed book graphs. Keep the more direct association.
+https://arxiv.org/abs/2206.08580
+
+57242  10.1016/j.disc.2023.113801
+The preprint 1802.09230 covers both the cube and the general linkedness
+problem. The assigned 2009.07071 is the specific Beyond the Cube version.
+https://arxiv.org/abs/2009.07071
+
+57268  10.1090/memo/1625
+The rotation-system theorem of 1709.04643 appears in chapter 2 of
+2309.15504, the record already associated with the Memoirs volume.
+https://arxiv.org/html/2309.15504v1
+
+Full publication preferred for the single DOI field (2)
+-------------------------------------------------------
+56810  1902.00815 identifies 10.1007/978-3-030-14812-6_24 as the preliminary
+TAMC version. Prefer 10.1007/s00012-022-00785-2 for the full article.
+https://arxiv.org/abs/1902.00815
+https://link.springer.com/article/10.1007/s00012-022-00785-2
+
+57334  1608.07855 identifies 10.1007/978-3-319-50106-2_35 as the GD extended
+abstract. Prefer the full JGAA article, 10.7155/jgaa.00445.
+https://arxiv.org/abs/1608.07855
+https://doi.org/10.7155/jgaa.00445
+
+The review API can decide only the proposed DOI. These proceedings
+publications are genuine, so both candidates remain pending.
+
+Approved (150)
+56584 56607 56625 56633 56641 56643 56659 56663 56675 56682 56694 56701
+56703 56717 56724 56725 56726 56729 56732 56738 56745 56756 56769 56787
+56800 56803 56807 56831 56851 56859 56863 56870 56872 56878 56884 56892
+56908 56909 56919 56922 56927 56941 56945 56948 56961 56962 56973 56976
+56987 56989 56997 57007 57010 57022 57026 57037 57042 57044 57051 57060
+57078 57085 57090 57094 57099 57103 57104 57108 57120 57125 57132 57141
+57152 57153 57155 57157 57161 57163 57166 57167 57169 57170 57173 57177
+57180 57183 57184 57195 57199 57207 57213 57215 57217 57223 57247 57252
+57253 57256 57266 57267 57271 57280 57283 57286 57287 57288 57293 57294
+57299 57301 57302 57310 57313 57320 57335 57336 57337 57340 57347 57350
+57355 57357 57361 57362 57363 57365 57368 57378 57381 57389 57392 57394
+57397 57404 57412 57413 57414 57416 57419 57420 57423 57428 57429 57433
+57437 57438 57439 57446 57447 57449
+
+Rejected (54)
+56581 56614 56718 56751 56757 56828 56873 56951 56974 57093 57121 57140
+57158 57160 57171 57176 57179 57181 57186 57192 57227 57234 57261 57262
+57269 57270 57275 57276 57282 57285 57290 57292 57296 57298 57311 57318
+57328 57345 57348 57366 57367 57369 57370 57380 57401 57408 57410 57418
+57427 57430 57435 57441 57442 57450
