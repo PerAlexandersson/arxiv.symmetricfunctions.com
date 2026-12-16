@@ -1,5 +1,16 @@
 # Handoff
 
+## Completed — production DOI corrections, 2026-12-16
+
+Released HANDOFF.md and docs/DOI_REPAIR_2026-12-16.md. All 11 remaining
+cases resolved. Five transfers, two full journal DOIs selected and four
+partial matches declined. Corrected three related publication links and
+removed the erroneous Homotopy Covers note. Verified 15 receipts, 20
+public records and pages, and zero pending. The 215 original proposals
+ended with 155 approvals and 60 rejections, including two supplanted
+proceedings DOIs. No code change or deployment. Private evidence and CSV
+in /home/dev/.codex/review-evidence/arxiv-doi-20261216-repair/.
+
 ## Completed — production DOI queue, 2026-12-16
 
 Released HANDOFF.md and docs/DOI_QUEUE_REVIEW_2026-12-16.txt.
