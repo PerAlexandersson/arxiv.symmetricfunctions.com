@@ -1,0 +1,91 @@
+{
+ "works": [
+  {
+   "identifier": "2612.04001",
+   "id": "hexagon:2612.04001v1",
+   "title": "Newest",
+   "abstract": "Synthetic.",
+   "subject": "math.CO",
+   "crossListSubjects": [],
+   "authorshipMode": "human",
+   "humanUnderstanding": "all",
+   "status": "published",
+   "createdAt": "2026-12-15 00:00:00",
+   "publishedAt": "2026-12-18 01:00:00",
+   "versionNumber": 1,
+   "license": "CC BY 4.0",
+   "licenseDetails": {
+    "value": "CC BY 4.0",
+    "name": "Creative Commons Attribution 4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/"
+   },
+   "authors": [
+    {
+     "name": "Dee Interleave",
+     "orcid": null,
+     "contributorKind": "person"
+    }
+   ]
+  },
+  {
+   "identifier": "2612.04002",
+   "id": "hexagon:2612.04002v1",
+   "title": "ISO format sorts above later same-day items",
+   "abstract": "Synthetic.",
+   "subject": "math.CO",
+   "crossListSubjects": [],
+   "authorshipMode": "human",
+   "humanUnderstanding": "all",
+   "status": "published",
+   "createdAt": "2026-12-15 00:00:00",
+   "publishedAt": "2026-12-17T18:00:00.000Z",
+   "versionNumber": 1,
+   "license": "CC BY 4.0",
+   "licenseDetails": {
+    "value": "CC BY 4.0",
+    "name": "Creative Commons Attribution 4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/"
+   },
+   "authors": [
+    {
+     "name": "Dee Interleave",
+     "orcid": null,
+     "contributorKind": "person"
+    }
+   ]
+  },
+  {
+   "identifier": "2612.04003",
+   "id": "hexagon:2612.04003v1",
+   "title": "Later on 12-17 but after the ISO item",
+   "abstract": "Synthetic.",
+   "subject": "math.CO",
+   "crossListSubjects": [],
+   "authorshipMode": "human",
+   "humanUnderstanding": "all",
+   "status": "published",
+   "createdAt": "2026-12-15 00:00:00",
+   "publishedAt": "2026-12-17 23:30:00",
+   "versionNumber": 1,
+   "license": "CC BY 4.0",
+   "licenseDetails": {
+    "value": "CC BY 4.0",
+    "name": "Creative Commons Attribution 4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/"
+   },
+   "authors": [
+    {
+     "name": "Dee Interleave",
+     "orcid": null,
+     "contributorKind": "person"
+    }
+   ]
+  }
+ ],
+ "page": {
+  "limit": 50,
+  "next_cursor": "il-2",
+  "has_more": true,
+  "total": 6
+ }
+}

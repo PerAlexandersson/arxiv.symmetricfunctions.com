@@ -2,65 +2,101 @@
 
 ## Committed (not deployed) — Hexagon math.CO feed, 2026-12-18
 
-Branch `hexagon-feed`. Source and local verification only: no production
-deploy, no migration applied anywhere, no cron change. Ownership released for
-`src/hexagon_feed.py`, `src/fetch_hexagon.py`, `src/hexagon_views.py`,
+Branch `hexagon-feed`: initial commit 7fb0409 plus the review-fix commit.
+Source and local verification only: no production deploy, no migration
+applied anywhere, no cron change. Ownership released for every file below.
+Files: `src/hexagon_feed.py`, `src/fetch_hexagon.py`, `src/hexagon_views.py`,
 `src/templates/hexagon.html`, `src/app.py`, `src/templates/base.html`,
 `src/static/pages.css`, `database/migrate_hexagon_works.sql`,
 `database/schema.sql`, `tests/test_hexagon_feed.py`, `tests/fixtures/hexagon/`,
-`README.md`, `CLAUDE.md` and this entry.
+`README.md`, `CLAUDE.md`, this entry.
 
-What works: `fetch_hexagon.py` walks the documented JSON API
-(`/api/v1/works?subject=math.CO`, cursor pages of 50, newest version first,
-cross-listings included) back to the stored checkpoint minus one day. Works go
-to the new `hexagon_works` table, never `papers`. Hexagon IDs share arXiv's
-`YYMM.NNNNN` shape but name different works (Hexagon 2612.03482 declares arXiv
-twin 2612.25267). They are always shown as `hexagon:IDvN` with a Hexagon badge.
-Links go to hexagonmath.org only, and the view does not route a Hexagon ID to
-`/paper/`. Stored: stable ID, version, authors with ORCID, subjects, licence
-(name and URL), comments, DOI, declared arXiv twin, Hexagon's text-origin
-declarations, and submitted/version-published times in UTC. Older versions never
-replace newer ones. Per-work savepoints skip a bad work, as in `fetch_arxiv.py`.
-API failure falls back to RSS, and RSS refreshes keep API-only fields. If both
-fail, the run exits 1. RSS is also checked for coverage after each run. A
-missing table gives a migration hint, and `/hexagon` returns a 503 page before
-the migration is applied. A nav icon links to `/hexagon`.
+What works:
+- **Ingestion:** `fetch_hexagon.py` walks the documented JSON API
+  (`/api/v1/works?subject=math.CO`, cursor pages of 50, cross-listings
+  included). Works go to the new `hexagon_works` table, never `papers`.
+- **Identity:** Hexagon IDs share arXiv's `YYMM.NNNNN` shape but name
+  different works; Hexagon 2612.03482 declares arXiv twin 2612.25267. They are
+  always shown as `hexagon:IDvN` with a Hexagon badge, and the view never routes
+  a Hexagon ID to `/paper/`. Record, PDF and BibTeX links go to hexagonmath.org.
+  The only arXiv link is Hexagon's declared twin: `/paper/<twin>` when stored
+  here, otherwise arxiv.org.
+- **Stored:** stable ID, version, authors with ORCID, subjects, licence (name
+  and URL), comments, DOI, declared arXiv twin, Hexagon's text-origin
+  declarations, and submitted/version-published times in UTC. Values are capped
+  to the column sizes.
+- **Versions:** an older version never replaces a newer one. RSS never rewrites
+  an API row of the same version, and never overwrites status or API-only fields.
+- **Checkpoint:** `hexagon_fetch_state.complete_through` moves only after a
+  complete API walk that starts at or before it; `--recent` re-walks from one
+  day before it.
+- **Degraded runs:** an RSS fallback, the page budget (100 pages, about a month
+  at today's volume), a mid-walk failure or a storage error stores what it can,
+  leaves the checkpoint and exits 2. A fatal error exits 1. A malformed upstream
+  item (including wrong field types) is skipped with a warning, as in
+  `fetch_arxiv.py`.
+- **Before the migration:** `/hexagon` returns a 503 "not available yet" page,
+  and the fetcher stops with a migration hint.
 
-Verification: 237 Python tests pass (204 before plus 33 new, fixture-based).
-Three opt-in DB tests skip. With `HEXAGON_TEST_DB_HOST=db`, the MariaDB
-temporary-table test passes. It covers idempotence, RSS preservation and an
-untouched colliding `papers` row. A live run into a temporary table stored 196
-works over two days (4 pages) with zero errors and full RSS coverage. Rerunning
-from the checkpoint updated 150. `/hexagon` rendered 20 real works with no
-`/paper/` or arXiv links. JS syntax check, `git diff --check`, Python 3.9 AST
-parse and the symlink scan were clean.
+Review: Fable reviewed 7fb0409. Fixed in the follow-up commit:
+1. Paging stop. Upstream sorts on the raw `publishedAt` string, so the walk now
+   stops only after a page reaches an earlier UTC date.
+2. Degraded runs no longer move the checkpoint.
+3. Parsing no longer stops on odd field types.
+4. Column caps.
+5. RSS refresh no longer overwrites status or API rows.
+6. Non-zero exit on degraded runs.
+7. Ignored CLI flag combinations are rejected.
+
+Mutation checks confirm the new tests fail when 1, 2, the one-day overlap or
+RSS status preservation is broken. Not fixed (follow-up): withdrawals. The list
+endpoint has no `withdrawnAt`, so a withdrawn work stays listed until upstream
+bumps it. A periodic `/api/v1/works/{id}` re-check is needed.
+
+Verification:
+- **Tests:** 250 Python tests pass, four opt-in skips. With
+  `HEXAGON_TEST_DB_HOST=db`, all 46 Hexagon tests pass on MariaDB temporary
+  tables. The DB tests cover: full walk; API outage and RSS fallback with the
+  checkpoint held; resume one day before the checkpoint; a colliding `papers` row
+  left untouched; capped values storing cleanly.
+- **Live run into temporary tables:** full history stored 1,566 works from 32
+  pages with zero errors. A checkpoint resume walked 5 pages and updated 164.
+  RSS coverage was complete both times.
 
 Upstream limitations (observed 2026-12-18):
-- RSS returns only 50 items. On 2026-12-18 that covered about 8 hours, while 150
-  math.CO works appeared in 24 hours, so RSS alone loses works between daily
-  runs. RSS also lacks licence, ORCID, arXiv twin and submission time. It joins
-  authors in one comma-separated `dc:creator`, which the parser splits lossily.
-- OpenAPI documents parameters but not the work schema. The parser was checked
-  against live responses, and drift skips items with warnings.
-  `publishedAt` mixes `YYYY-MM-DD HH:MM:SS` and ISO `...T...Z`. It is the
-  latest version's time, so v1's publication time is not exposed;
-  `createdAt` is shown as "submitted". The single-work endpoint wraps
-  `{"work": ...}`, while the list endpoint does not.
-- API titles can carry TeX accents (`R\'enyi`) where RSS has Unicode. They are
-  shown as-is, like arXiv titles. Licences seen: CC BY 4.0, CC BY-SA 4.0,
-  CC0 1.0, HEX 1.0, HEX NOAI 1.0.
-- robots.txt disallows `/search` and `/api/query`, so neither is used.
-  `/abs/<id>` redirects (307) to `/<id>`, so links use `/<id>`.
+- **RSS:** returns only 50 items, about 8 to 10 hours of math.CO volume
+  (150 or more works a day), so RSS alone loses works. It lacks licence, ORCID,
+  arXiv twin and submission time, and joins authors in one comma-separated
+  `dc:creator`, which the parser splits lossily.
+- **Ordering:** the list is sorted on the `publishedAt` string, not on time.
+  Within a UTC date, ISO-format items come before later space-format ones.
+- **API format:** OpenAPI documents parameters but not the work schema; the
+  parser was checked against live responses. `publishedAt` mixes
+  `YYYY-MM-DD HH:MM:SS` and ISO `...T...Z`, and is the latest version's time, so
+  v1's publication time is not exposed; `createdAt` is shown as "submitted". The
+  single-work endpoint wraps `{"work": ...}`; the list does not, and has no
+  `withdrawnAt`.
+- **Titles and licences:** API titles can carry TeX accents (`R\'enyi`) where RSS
+  has Unicode. Licences seen: CC BY 4.0, CC BY-SA 4.0, CC0 1.0, HEX 1.0,
+  HEX NOAI 1.0.
+- **Endpoints:** robots.txt disallows `/search` and `/api/query`; neither is
+  used. `/abs/<id>` redirects (307) to `/<id>`, so links use `/<id>`.
 
-Not included (follow-ups): keyword tagging, search, author pages, feeds,
-lists and `/api/v1` for Hexagon works; mixing them into the main arXiv listing.
+Not included (follow-ups): keyword tagging, search, author pages, feeds, lists
+and `/api/v1` for Hexagon works; mixing them into the main arXiv listing;
+withdrawal re-checks.
 
-Needs separate authorization: (1) apply `database/migrate_hexagon_works.sql`
-(additive, idempotent) locally and on production. (2) Deploy with
-`sync_to_prod.sh` after the migration. (3) One-off `fetch_hexagon.py --all` (~31
-pages). (4) Add a cron entry, for example after the arXiv update:
-`50 6 * * * cd ~/domains/arxiv.symmetricfunctions.com/src && ~/virtualenv/domains/arxiv.symmetricfunctions.com/3.9/bin/python3 fetch_hexagon.py --recent >> ~/logs/hexagon-update.log 2>&1`.
-Hexagon publishes daily, so a 7-day schedule fits better than the Tuesday–Saturday arXiv one.
+Needs separate authorization:
+1. Apply `database/migrate_hexagon_works.sql` locally and on production. It is
+   additive and idempotent, and creates `hexagon_works` and
+   `hexagon_fetch_state`.
+2. Deploy with `sync_to_prod.sh`, after the migration.
+3. Run `fetch_hexagon.py --recent` once. With no checkpoint it walks the full
+   history (32 pages).
+4. Add a cron entry, for example:
+   `50 6 * * * cd ~/domains/arxiv.symmetricfunctions.com/src && ~/virtualenv/domains/arxiv.symmetricfunctions.com/3.9/bin/python3 fetch_hexagon.py --recent >> ~/logs/hexagon-update.log 2>&1`.
+   Exit 2 means degraded and is logged. Hexagon publishes daily, so a 7-day
+   schedule fits better than the Tuesday–Saturday arXiv one.
 
 ## Completed — production DOI corrections, 2026-12-16
 

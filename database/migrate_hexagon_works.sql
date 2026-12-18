@@ -1,6 +1,7 @@
 -- Hexagon (hexagonmath.org) math.CO works.
 --
 -- Additive and idempotent: safe to re-run, touches no existing table.
+-- Creates hexagon_works and hexagon_fetch_state.
 -- Hexagon identifiers share the YYMM.NNNNN shape of arXiv identifiers but
 -- name different works, so they are kept out of `papers` entirely.
 -- Apply before running src/fetch_hexagon.py or enabling the /hexagon page.
@@ -31,4 +32,15 @@ CREATE TABLE IF NOT EXISTS hexagon_works (
     UNIQUE KEY idx_hexagon_id (hexagon_id),
     INDEX idx_hexagon_published (version_published_at, id),
     INDEX idx_hexagon_arxiv_id (arxiv_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- How far back the stored Hexagon listing is known to be complete.  Only a
+-- complete JSON-API walk advances complete_through; degraded runs (RSS
+-- fallback, truncation, failures) record their status but leave it alone.
+CREATE TABLE IF NOT EXISTS hexagon_fetch_state (
+    id TINYINT NOT NULL DEFAULT 1,
+    complete_through DATETIME NULL DEFAULT NULL,  -- UTC
+    last_run_at DATETIME NULL DEFAULT NULL,       -- UTC
+    last_run_status VARCHAR(255) DEFAULT NULL,
+    PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

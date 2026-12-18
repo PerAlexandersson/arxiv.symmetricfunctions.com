@@ -120,7 +120,8 @@ python3 fetch_arxiv.py --backfill --start-date 2024-01-01 --end-date 2024-12-31
 separate `hexagon_works` table, shown at `/hexagon`. Hexagon identifiers have
 the same `YYMM.NNNNN` shape as arXiv identifiers but name different works, so
 they never enter `papers` and are always displayed as `hexagon:YYMM.NNNNNvN`.
-Apply `database/migrate_hexagon_works.sql` first.
+Apply `database/migrate_hexagon_works.sql` first (it creates `hexagon_works`
+and `hexagon_fetch_state`).
 
 ```bash
 python3 fetch_hexagon.py --recent --days 1 --dry-run   # validate upstream, no DB access
@@ -133,6 +134,13 @@ The primary source is the documented JSON API (`/api/v1/works?subject=math.CO`,
 cursor-paginated). The official RSS (`/rss/math.CO`) lists only the 50 newest
 works, which can be less than a day's volume, so it serves as a coverage check
 and a degraded fallback when the API fails.
+
+`hexagon_fetch_state.complete_through` records how far back the listing is
+known to be complete. Only a complete API walk that starts at or before it
+moves it forward; `--recent` re-walks from one day before it. An RSS fallback,
+a page-budget stop, a mid-walk failure or a storage error stores what it can,
+leaves the checkpoint alone and exits with status 2 (fatal errors exit 1), so
+the next run closes the gap.
 
 ### 5. Run the Web Interface
 

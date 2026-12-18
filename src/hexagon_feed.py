@@ -51,6 +51,18 @@ ARXIV_ID_RE = re.compile(
 ORCID_RE = re.compile(r'^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$')
 TAG_RE = re.compile(r'<[^>]+>')
 
+# Upper bounds matching database/migrate_hexagon_works.sql.  TEXT columns hold
+# 65,535 bytes, i.e. at least 16,383 four-byte characters.
+MAX_TITLE = 2000
+MAX_ABSTRACT = 16000
+MAX_COMMENTS = 8000
+MAX_AUTHORS = 300
+MAX_SUBJECT = 20
+MAX_SHORT = 40       # authorship_mode, human_understanding
+MAX_LICENSE = 64
+MAX_LICENSE_NAME = 255
+MAX_STATUS = 20
+
 
 class HexagonFeedError(RuntimeError):
     """Raised when Hexagon cannot provide a valid response."""
@@ -175,10 +187,26 @@ def _clean_block(value) -> Optional[str]:
     return cleaned or None
 
 
+def _cap(value: Optional[str], limit: int) -> Optional[str]:
+    if value is None or len(value) <= limit:
+        return value
+    return value[:limit - 1].rstrip() + '…'
+
+
+def _list_field(raw: dict, key: str, identifier: str) -> list:
+    value = raw.get(key)
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise HexagonRecordError(f'{identifier}: {key} is not a list')
+    return value
+
+
 def _clean_subjects(primary, cross_lists) -> List[str]:
     subjects = []
     for value in [primary, *(cross_lists or [])]:
-        if isinstance(value, str) and SUBJECT_RE.match(value.strip()):
+        if (isinstance(value, str) and len(value.strip()) <= MAX_SUBJECT
+                and SUBJECT_RE.match(value.strip())):
             if value.strip() not in subjects:
                 subjects.append(value.strip())
     return subjects
@@ -192,7 +220,7 @@ def _clean_https_url(value) -> Optional[str]:
 
 
 def _clean_arxiv_id(value) -> Optional[str]:
-    if isinstance(value, str) and ARXIV_ID_RE.match(value.strip()):
+    if isinstance(value, str) and len(value.strip()) <= 20 and ARXIV_ID_RE.match(value.strip()):
         return value.strip()
     return None
 
@@ -234,11 +262,12 @@ def parse_api_work(raw) -> HexagonWork:
         if id_base != identifier or (id_version is not None and id_version != version):
             raise HexagonRecordError(f'{identifier}: id {raw.get("id")!r} disagrees')
 
-    title = _clean_text(raw.get('title'))
+    title = _cap(_clean_text(raw.get('title')), MAX_TITLE)
     if not title:
         raise HexagonRecordError(f'{identifier}: missing title')
-    abstract = _clean_block(raw.get('abstract')) or ''
-    authors = [a for a in (_clean_author(x) for x in raw.get('authors') or []) if a]
+    abstract = _cap(_clean_block(raw.get('abstract')), MAX_ABSTRACT) or ''
+    authors = [a for a in (_clean_author(x) for x in _list_field(raw, 'authors', identifier)) if a]
+    authors = authors[:MAX_AUTHORS]
     if not authors:
         raise HexagonRecordError(f'{identifier}: missing authors')
     published_at = parse_timestamp(raw.get('publishedAt'))
@@ -246,11 +275,12 @@ def parse_api_work(raw) -> HexagonWork:
     if raw.get('createdAt'):
         submitted_at = parse_timestamp(raw.get('createdAt'))
 
-    status = raw.get('status') if isinstance(raw.get('status'), str) else 'published'
+    status = _clean_text(raw.get('status')) or 'published'
     if raw.get('withdrawnAt'):
         status = 'withdrawn'
     details = raw.get('licenseDetails') if isinstance(raw.get('licenseDetails'), dict) else {}
-    subjects = _clean_subjects(raw.get('subject'), raw.get('crossListSubjects'))
+    subjects = _clean_subjects(
+        raw.get('subject'), _list_field(raw, 'crossListSubjects', identifier))
 
     return HexagonWork(
         identifier=identifier,
@@ -262,15 +292,16 @@ def parse_api_work(raw) -> HexagonWork:
         subjects=subjects,
         primary_subject=subjects[0] if subjects else None,
         submitted_at=submitted_at,
-        comments=_clean_block(raw.get('comments')),
-        license=_clean_text(raw.get('license')) or _clean_text(details.get('value')),
-        license_name=_clean_text(details.get('name')),
+        comments=_cap(_clean_block(raw.get('comments')), MAX_COMMENTS),
+        license=_cap(_clean_text(raw.get('license')) or _clean_text(details.get('value')),
+                     MAX_LICENSE),
+        license_name=_cap(_clean_text(details.get('name')), MAX_LICENSE_NAME),
         license_url=_clean_https_url(details.get('url')),
         doi=_clean_doi(raw.get('doi')),
         arxiv_id=_clean_arxiv_id(raw.get('arxivId')),
-        authorship_mode=_clean_text(raw.get('authorshipMode')),
-        human_understanding=_clean_text(raw.get('humanUnderstanding')),
-        status=status[:20],
+        authorship_mode=_cap(_clean_text(raw.get('authorshipMode')), MAX_SHORT),
+        human_understanding=_cap(_clean_text(raw.get('humanUnderstanding')), MAX_SHORT),
+        status=status[:MAX_STATUS],
         metadata_source='api',
     )
 
@@ -293,9 +324,12 @@ def parse_works_page(payload) -> WorksPage:
     for raw in payload['works']:
         try:
             work = parse_api_work(raw)
-        except HexagonRecordError as exc:
-            errors.append(str(exc))
-            # Keep the pagination checkpoint advancing past bad items.
+        except Exception as exc:  # one odd item must not stop the walk
+            label = raw.get('identifier') if isinstance(raw, dict) else None
+            message = str(exc) if isinstance(exc, HexagonRecordError) else \
+                f'{label!r}: {type(exc).__name__}: {exc}'
+            errors.append(message)
+            # Bad items still count towards the paging stop test.
             try:
                 timestamps.append(parse_timestamp(raw.get('publishedAt')))
             except (HexagonRecordError, AttributeError):
@@ -360,7 +394,7 @@ def parse_rss(content: bytes) -> Tuple[List[HexagonWork], List[str]]:
     for item in channel.findall('item'):
         try:
             identifier, version = _rss_identifier(item.findtext('guid'), item.findtext('link'))
-            title = _clean_text(item.findtext('title'))
+            title = _cap(_clean_text(item.findtext('title')), MAX_TITLE)
             if not title:
                 raise HexagonRecordError(f'{identifier}: missing title')
             creators = ', '.join(
@@ -375,8 +409,8 @@ def parse_rss(content: bytes) -> Tuple[List[HexagonWork], List[str]]:
                 identifier=identifier,
                 version=version or 1,
                 title=title,
-                abstract=_html_to_text(item.findtext('description')),
-                authors=authors,
+                abstract=_cap(_html_to_text(item.findtext('description')), MAX_ABSTRACT) or '',
+                authors=authors[:MAX_AUTHORS],
                 published_at=parse_timestamp(item.findtext('pubDate')),
                 subjects=subjects,
                 primary_subject=subjects[0] if subjects else None,
@@ -471,6 +505,16 @@ class FetchResult:
     errors: List[str]
     pages: int
     truncated: bool
+    failure: Optional[str] = None
+
+    @property
+    def complete(self) -> bool:
+        """True only when the walk reached its stop point without failing."""
+        return not self.truncated and self.failure is None
+
+    @property
+    def newest_published_at(self) -> Optional[datetime]:
+        return max((w.published_at for w in self.works), default=None)
 
 
 def fetch_works_since(
@@ -478,11 +522,20 @@ def fetch_works_since(
     requester: HexagonRequester,
     max_pages: int,
 ) -> FetchResult:
-    """Walk ``/api/v1/works`` newest-first until ``since`` is passed.
+    """Walk ``/api/v1/works`` from the top until ``since`` is passed.
 
-    ``since`` is an inclusive naive-UTC checkpoint; ``None`` walks the full
-    history up to ``max_pages``.  ``truncated`` is set when the page budget
-    ran out before the checkpoint was reached.
+    ``since`` is an inclusive naive-UTC bound; ``None`` walks the full
+    history up to ``max_pages``.
+
+    Upstream sorts on the raw ``publishedAt`` string, and that string comes
+    in two formats (``YYYY-MM-DD HH:MM:SS`` and ``YYYY-MM-DDTHH:MM:SS.sssZ``).
+    Because ``T`` sorts above a space, the order is chronological by UTC
+    *date* but not by time within a date.  The walk therefore stops only
+    after a page reaches a date strictly before ``since``'s date.
+
+    A failure on the first page raises.  A later failure returns what was
+    walked with ``failure`` set; ``truncated`` means the page budget ran out.
+    Neither result is ``complete``.
     """
     if max_pages < 1:
         raise ValueError('max_pages must be positive')
@@ -491,11 +544,20 @@ def fetch_works_since(
     cursor = None
     seen_cursors = set()
     pages = 0
+
+    def result(truncated=False, failure=None):
+        return FetchResult(list(works.values()), errors, pages, truncated, failure)
+
     while pages < max_pages:
         params = {'subject': SUBJECT, 'limit': str(PAGE_LIMIT)}
         if cursor:
             params['cursor'] = cursor
-        page = parse_works_page(requester.get_json(WORKS_URL, params=params))
+        try:
+            page = parse_works_page(requester.get_json(WORKS_URL, params=params))
+        except HexagonFeedError as exc:
+            if pages == 0:
+                raise
+            return result(failure=f'page {pages + 1}: {exc}')
         pages += 1
         errors.extend(page.errors)
         for work in page.works:
@@ -505,14 +567,14 @@ def fetch_works_since(
             if current is None or work.version > current.version:
                 works[work.identifier] = work
         reached = since is not None and page.oldest_published_at is not None \
-            and page.oldest_published_at < since
+            and page.oldest_published_at.date() < since.date()
         if reached or not page.has_more:
-            return FetchResult(list(works.values()), errors, pages, False)
+            return result()
         if page.next_cursor in seen_cursors:
-            raise HexagonFeedError('Hexagon pagination repeated a cursor')
+            return result(failure=f'page {pages}: Hexagon pagination repeated a cursor')
         seen_cursors.add(page.next_cursor)
         cursor = page.next_cursor
-    return FetchResult(list(works.values()), errors, pages, True)
+    return result(truncated=True)
 
 
 def fetch_rss(requester: HexagonRequester) -> Tuple[List[HexagonWork], List[str]]:

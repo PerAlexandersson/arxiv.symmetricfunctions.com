@@ -204,6 +204,42 @@ class ApiParsingTests(unittest.TestCase):
             with self.subTest(payload=payload), self.assertRaises(HexagonFeedError):
                 parse_works_page(payload)
 
+    def test_odd_field_types_skip_only_that_work(self):
+        payload = fixture_json('works_page1.json')
+        payload['works'][0]['authors'] = 5
+        payload['works'][1]['crossListSubjects'] = 'math.PR'
+        page = parse_works_page(payload)
+        self.assertEqual([w.identifier for w in page.works], ['2612.03482'])
+        self.assertEqual(len(page.errors), 3)
+        self.assertIn('authors is not a list', ' '.join(page.errors))
+        # Skipped works still count for the paging stop test.
+        self.assertEqual(page.oldest_published_at, datetime(2026, 12, 16, 9, 14, 38))
+
+    def test_unexpected_exception_in_one_item_is_contained(self):
+        payload = fixture_json('works_page1.json')
+        real = hexagon_feed.parse_api_work
+
+        def flaky(raw):
+            if raw.get('identifier') == '2612.03814':
+                raise TypeError('surprise')
+            return real(raw)
+        with mock.patch.object(hexagon_feed, 'parse_api_work', side_effect=flaky):
+            page = parse_works_page(payload)
+        self.assertEqual(len(page.works), 2)
+        self.assertIn("'2612.03814': TypeError: surprise", page.errors)
+
+    def test_long_values_are_capped_to_column_sizes(self):
+        raw = dict(fixture_json('works_page1.json')['works'][0],
+                   authorshipMode='m' * 60, license='L' * 100,
+                   status='s' * 30, subject='math.' + 'X' * 30,
+                   abstract='a ' * 20000)
+        work = hexagon_feed.parse_api_work(raw)
+        self.assertEqual(len(work.authorship_mode), hexagon_feed.MAX_SHORT)
+        self.assertEqual(len(work.license), hexagon_feed.MAX_LICENSE)
+        self.assertEqual(len(work.status), hexagon_feed.MAX_STATUS)
+        self.assertLessEqual(len(work.abstract), hexagon_feed.MAX_ABSTRACT)
+        self.assertEqual(work.subjects, ['math.CO'])  # over-long subject dropped
+
     def test_single_work_is_unwrapped_and_checked(self):
         requester = FixtureRequester(work=fixture_json('work_2612.03482.json'))
         work = hexagon_feed.fetch_work('hexagon:2612.03482v1', requester)
@@ -221,15 +257,33 @@ class PaginationTests(unittest.TestCase):
             'cursor-page-2': fixture_json('works_page2.json'),
         })
 
-    def test_stops_once_the_checkpoint_is_passed(self):
+    def interleaved(self):
+        return FixtureRequester(pages={
+            None: fixture_json('works_interleaved_p1.json'),
+            'il-2': fixture_json('works_interleaved_p2.json'),
+            'il-3': fixture_json('works_interleaved_p3.json'),
+        })
+
+    def test_stops_once_a_page_reaches_an_earlier_date(self):
         requester = self.requester()
         result = hexagon_feed.fetch_works_since(datetime(2026, 12, 17), requester, 20)
         self.assertEqual(sorted(w.identifier for w in result.works),
                          ['2612.03640', '2612.03814'])
         self.assertEqual(result.pages, 1)
-        self.assertFalse(result.truncated)
+        self.assertTrue(result.complete)
         self.assertEqual(requester.calls[0][1],
                          {'subject': 'math.CO', 'limit': '50'})
+
+    def test_string_sorted_upstream_order_does_not_hide_works(self):
+        # Page 1 already holds a 12-17 18:00 item, earlier than ``since``,
+        # but page 2 still has a 12-17 22:00 work inside the window.
+        requester = self.interleaved()
+        result = hexagon_feed.fetch_works_since(datetime(2026, 12, 17, 20, 0), requester, 20)
+        self.assertEqual(sorted(w.identifier for w in result.works),
+                         ['2612.04001', '2612.04003', '2612.04004'])
+        self.assertEqual(result.pages, 2)
+        self.assertTrue(result.complete)
+        self.assertNotIn('il-3', [c[1].get('cursor') for c in requester.calls])
 
     def test_full_history_follows_cursors(self):
         requester = self.requester()
@@ -238,16 +292,38 @@ class PaginationTests(unittest.TestCase):
         self.assertEqual(result.pages, 2)
         self.assertEqual(requester.calls[1][1]['cursor'], 'cursor-page-2')
         self.assertEqual(len(result.errors), 1)
+        self.assertEqual(result.newest_published_at, datetime(2026, 12, 18, 9, 8, 31))
 
     def test_page_budget_reports_truncation(self):
         result = hexagon_feed.fetch_works_since(None, self.requester(), 1)
         self.assertTrue(result.truncated)
+        self.assertFalse(result.complete)
 
-    def test_repeated_cursor_is_an_error(self):
+    def test_repeated_cursor_returns_partial_failure(self):
         looping = fixture_json('works_page1.json')
         requester = FixtureRequester(pages={None: looping, 'cursor-page-2': looping})
+        result = hexagon_feed.fetch_works_since(None, requester, 5)
+        self.assertFalse(result.complete)
+        self.assertIn('repeated a cursor', result.failure)
+        self.assertEqual(len(result.works), 3)
+
+    def test_mid_walk_failure_keeps_walked_pages(self):
+        requester = FixtureRequester(pages={None: fixture_json('works_page1.json')})
+        original = requester.get_json
+
+        def failing(url, params=None):
+            if (params or {}).get('cursor'):
+                raise HexagonFeedError('HTTP 503')
+            return original(url, params)
+        requester.get_json = failing
+        result = hexagon_feed.fetch_works_since(None, requester, 5)
+        self.assertEqual(len(result.works), 3)
+        self.assertEqual(result.failure, 'page 2: HTTP 503')
+        self.assertFalse(result.complete)
+
+    def test_first_page_failure_raises(self):
         with self.assertRaises(HexagonFeedError):
-            hexagon_feed.fetch_works_since(None, requester, 5)
+            hexagon_feed.fetch_works_since(None, FixtureRequester(fail_api=True), 5)
 
 
 class RssTests(unittest.TestCase):
@@ -340,20 +416,28 @@ class StorageTests(unittest.TestCase):
         self.assert_never_touches_papers(cursor)
 
     def test_older_version_never_replaces_a_newer_one(self):
-        cursor = RecordingCursor(fetchone_values=[(7, 4)])
+        cursor = RecordingCursor(fetchone_values=[(7, 4, 'api')])
         action, _ = fetch_hexagon.upsert_work(cursor, page1_works()[1])  # v3
         self.assertEqual(action, 'kept-newer')
         self.assertEqual(len(cursor.queries), 1)
 
-    def test_rss_refresh_keeps_api_only_metadata(self):
+    def test_rss_never_rewrites_the_same_api_version(self):
         rss_work = parse_rss(fixture_bytes('rss_math.CO.xml'))[0][1]  # 2612.03814v1
-        cursor = RecordingCursor(fetchone_values=[(7, 1)])
+        cursor = RecordingCursor(fetchone_values=[(7, 1, 'api')])
+        self.assertEqual(fetch_hexagon.upsert_work(cursor, rss_work), ('unchanged', 7))
+        self.assertEqual(len(cursor.queries), 1)
+
+    def test_rss_newer_version_keeps_api_only_fields_and_status(self):
+        rss_work = parse_rss(fixture_bytes('rss_math.CO.xml'))[0][2]  # 2612.03640v3
+        cursor = RecordingCursor(fetchone_values=[(7, 2, 'api')])
         action, _ = fetch_hexagon.upsert_work(cursor, rss_work)
         self.assertEqual(action, 'updated')
         query, params = cursor.queries[-1]
-        for column in fetch_hexagon.API_ONLY_COLUMNS + ('authors_json',):
-            self.assertNotIn(f'{column} =', query)
-        self.assertIn('metadata_source = %s', query)
+        for column in fetch_hexagon.RSS_PRESERVED_COLUMNS:
+            self.assertNotIn(f' {column} =', query)
+        self.assertIn('status', fetch_hexagon.RSS_PRESERVED_COLUMNS)
+        self.assertIn('title = %s', query)
+        self.assertEqual(params[0], 3)
         self.assertEqual(params[-1], 7)
 
     def test_one_bad_work_is_rolled_back_alone(self):
@@ -365,7 +449,8 @@ class StorageTests(unittest.TestCase):
         conn = RecordingConnection(cursor)
         with redirect_stdout(io.StringIO()):
             counts = fetch_hexagon.store_works(conn, works)
-        self.assertEqual(counts, {'inserted': 2, 'updated': 0, 'kept-newer': 0, 'errors': 1})
+        self.assertEqual(counts, {'inserted': 2, 'updated': 0, 'unchanged': 0,
+                                  'kept-newer': 0, 'errors': 1})
         self.assertIn(('ROLLBACK TO SAVEPOINT hexagon_one_work', None), cursor.queries)
         self.assertEqual(conn.commits, 1)
         self.assert_never_touches_papers(cursor)
@@ -379,43 +464,117 @@ class StorageTests(unittest.TestCase):
         self.assertEqual((conn.commits, conn.rollbacks), (0, 1))
 
 
+class CheckpointRuleTests(unittest.TestCase):
+    T = datetime(2026, 12, 18, 9, 0)
+
+    def test_rules(self):
+        nxt = fetch_hexagon.next_checkpoint
+        day = fetch_hexagon.CHECKPOINT_OVERLAP
+        newer = self.T.replace(hour=12)
+        # Complete, contiguous walk advances to the newest work seen.
+        self.assertEqual(nxt(self.T, self.T - day, True, newer), newer)
+        # Never moves backwards.
+        self.assertEqual(nxt(self.T, self.T - day, True, self.T.replace(hour=1)), self.T)
+        # Degraded walks never move it.
+        self.assertEqual(nxt(self.T, self.T - day, False, newer), self.T)
+        # A --days window that starts after the checkpoint would leave a gap.
+        self.assertEqual(nxt(self.T, self.T + day, True, newer), self.T)
+        self.assertIsNone(nxt(None, self.T, True, newer))
+        # A complete full-history walk establishes the first checkpoint.
+        self.assertEqual(nxt(None, None, True, newer), newer)
+
+
+COUNTS = {'inserted': 0, 'updated': 0, 'unchanged': 0, 'kept-newer': 0, 'errors': 0}
+
+
+def state_write(cursor):
+    """Parameters of the last hexagon_fetch_state write."""
+    writes = [p for q, p in cursor.queries if q.startswith('INSERT INTO hexagon_fetch_state')]
+    return writes[-1] if writes else None
+
+
+def full_pages():
+    return {None: fixture_json('works_page1.json'),
+            'cursor-page-2': fixture_json('works_page2.json')}
+
+
 class FetchFlowTests(unittest.TestCase):
-    def test_api_failure_falls_back_to_rss_and_stores(self):
-        requester = FixtureRequester(fail_api=True, rss=fixture_bytes('rss_math.CO.xml'))
-        conn = RecordingConnection(RecordingCursor(fetchone_values=[(datetime(2026, 12, 17),)]))
+    def run_fetch(self, requester, checkpoint, store_counts=None, stored_ids=(), **kwargs):
+        cursor = RecordingCursor(fetchone_values=[(checkpoint,)])
+        conn = RecordingConnection(cursor)
         out = io.StringIO()
         with redirect_stdout(out), \
                 mock.patch.object(fetch_hexagon, 'store_works',
-                                  return_value={'inserted': 3, 'updated': 0,
-                                                'kept-newer': 0, 'errors': 0}) as store, \
+                                  return_value=dict(COUNTS, **(store_counts or {}))) as store, \
                 mock.patch.object(fetch_hexagon, 'stored_identifiers',
-                                  return_value={'2612.03900', '2612.03814', '2612.03640'}):
-            fetch_hexagon.fetch_recent(requester=requester, connect=lambda: conn)
-        stored = store.call_args.args[1]
+                                  return_value=set(stored_ids)):
+            outcome = fetch_hexagon.fetch_recent(requester=requester,
+                                                 connect=lambda: conn, **kwargs)
+        stored = store.call_args.args[1] if store.called else None
+        return outcome, stored, cursor, conn, out.getvalue()
+
+    def test_overlap_reaches_one_day_behind_the_checkpoint(self):
+        requester = FixtureRequester(pages={None: fixture_json('works_page1.json')},
+                                     rss=fixture_bytes('rss_math.CO.xml'))
+        outcome, stored, cursor, _, out = self.run_fetch(
+            requester, datetime(2026, 12, 18, 5, 0),
+            stored_ids={'2612.03814', '2612.03640'})
+        # 2612.03640 (12-18 01:14) is only inside the window thanks to the overlap.
+        self.assertEqual(sorted(w.identifier for w in stored), ['2612.03640', '2612.03814'])
+        self.assertIn('since 2026-12-17 05:00:00 UTC', out)
+        self.assertTrue(outcome['complete'])
+        self.assertEqual(state_write(cursor)[0], datetime(2026, 12, 18, 9, 8, 31))
+        self.assertEqual(state_write(cursor)[2], 'complete')
+        self.assertIn('1 missing of 3 announced works: hexagon:2612.03900', out)
+        self.assertIn('Skipped malformed Hexagon work', out)
+
+    def test_api_failure_falls_back_to_rss_without_moving_the_checkpoint(self):
+        old = datetime(2026, 12, 11, 23, 16)
+        requester = FixtureRequester(fail_api=True, rss=fixture_bytes('rss_math.CO.xml'))
+        outcome, stored, cursor, conn, out = self.run_fetch(
+            requester, old, store_counts={'inserted': 3},
+            stored_ids={'2612.03900', '2612.03814', '2612.03640'})
         self.assertEqual({w.metadata_source for w in stored}, {'rss'})
-        self.assertIn('Falling back to the Hexagon RSS feed', out.getvalue())
-        self.assertIn('all 3 announced works are stored', out.getvalue())
+        self.assertIn('Falling back to the Hexagon RSS feed', out)
+        self.assertFalse(outcome['complete'])
+        self.assertEqual(state_write(cursor)[0], old)
+        self.assertTrue(state_write(cursor)[2].startswith('degraded: API failed'))
+        self.assertIn('all 3 announced works are stored', out)
         self.assertTrue(conn.closed)
 
-    def test_checkpoint_overlap_and_coverage_warning(self):
-        requester = FixtureRequester(
-            pages={None: fixture_json('works_page1.json')},
-            rss=fixture_bytes('rss_math.CO.xml'))
-        conn = RecordingConnection(RecordingCursor(
-            fetchone_values=[(datetime(2026, 12, 18, 0, 0),)]))
-        out = io.StringIO()
-        with redirect_stdout(out), \
-                mock.patch.object(fetch_hexagon, 'store_works',
-                                  return_value={'inserted': 2, 'updated': 0,
-                                                'kept-newer': 0, 'errors': 0}) as store, \
-                mock.patch.object(fetch_hexagon, 'stored_identifiers',
-                                  return_value={'2612.03814', '2612.03640'}):
-            fetch_hexagon.fetch_recent(requester=requester, connect=lambda: conn)
-        # Checkpoint 2026-12-18 minus one day of overlap keeps both 12-18 works.
-        self.assertEqual(sorted(w.identifier for w in store.call_args.args[1]),
-                         ['2612.03640', '2612.03814'])
-        self.assertIn('1 missing of 3 announced works: hexagon:2612.03900', out.getvalue())
-        self.assertIn('Skipped malformed Hexagon work', out.getvalue())
+    def test_truncation_and_storage_errors_hold_the_checkpoint(self):
+        old = datetime(2026, 12, 1)
+        rss = fixture_bytes('rss_math.CO.xml')
+        outcome, _, cursor, _, _ = self.run_fetch(
+            FixtureRequester(pages=full_pages(), rss=rss), old, max_pages=1)
+        self.assertFalse(outcome['complete'])
+        self.assertEqual(state_write(cursor)[0], old)
+        self.assertIn('stopped after 1 pages', outcome['problems'][0])
+
+        outcome, _, cursor, _, _ = self.run_fetch(
+            FixtureRequester(pages=full_pages(), rss=rss), old,
+            store_counts={'inserted': 2, 'errors': 1})
+        self.assertFalse(outcome['complete'])
+        self.assertEqual(state_write(cursor)[0], old)
+
+    def test_days_window_advances_only_when_it_covers_the_checkpoint(self):
+        rss = fixture_bytes('rss_math.CO.xml')
+        outcome, _, cursor, _, _ = self.run_fetch(
+            FixtureRequester(pages=full_pages(), rss=rss), datetime(2020, 1, 1), days=3650)
+        self.assertTrue(outcome['complete'])
+        self.assertEqual(state_write(cursor)[0], datetime(2026, 12, 18, 9, 8, 31))
+        # A one-day window starting after an old checkpoint would leave a gap.
+        old = datetime(2026, 12, 1)
+        _, _, cursor, _, _ = self.run_fetch(
+            FixtureRequester(pages=full_pages(), rss=rss), old, days=1)
+        self.assertEqual(state_write(cursor)[0], old)
+
+    def test_no_checkpoint_walks_full_history(self):
+        requester = FixtureRequester(pages=full_pages(), rss=fixture_bytes('rss_math.CO.xml'))
+        outcome, stored, cursor, _, out = self.run_fetch(requester, None)
+        self.assertIn('(full history)', out)
+        self.assertEqual(len(stored), 4)
+        self.assertEqual(state_write(cursor)[0], datetime(2026, 12, 18, 9, 8, 31))
 
     def test_both_sources_failing_is_fatal(self):
         requester = FixtureRequester(fail_api=True, rss=None)
@@ -425,10 +584,7 @@ class FetchFlowTests(unittest.TestCase):
         self.assertTrue(conn.closed)
 
     def test_dry_run_never_connects(self):
-        requester = FixtureRequester(pages={
-            None: fixture_json('works_page1.json'),
-            'cursor-page-2': fixture_json('works_page2.json'),
-        })
+        requester = FixtureRequester(pages=full_pages())
         connect = mock.Mock()
         out = io.StringIO()
         with redirect_stdout(out):
@@ -438,13 +594,33 @@ class FetchFlowTests(unittest.TestCase):
         self.assertIn('hexagon:2612.03640v3', out.getvalue())
         self.assertIn('database not touched', out.getvalue())
 
-    def test_cli_reports_failure_with_exit_status(self):
-        with mock.patch.object(fetch_hexagon, 'fetch_recent',
-                               side_effect=HexagonFeedError('down')), \
-                mock.patch.dict(os.environ, {'ARXIV_UPDATE_LOCK_HELD': '1'}), \
+    def test_cli_exit_status(self):
+        env = {'ARXIV_UPDATE_LOCK_HELD': '1'}
+        with mock.patch.dict(os.environ, env), \
+                mock.patch.object(fetch_hexagon, 'fetch_recent',
+                                  side_effect=HexagonFeedError('down')), \
                 redirect_stdout(io.StringIO()) as out:
-            self.assertEqual(fetch_hexagon.main(['--recent']), 1)
+            self.assertEqual(fetch_hexagon.main(['--recent']), fetch_hexagon.EXIT_FATAL)
         self.assertIn('Fatal error: down', out.getvalue())
+        degraded = dict(COUNTS, complete=False, problems=['API failed (x)'])
+        with mock.patch.dict(os.environ, env), \
+                mock.patch.object(fetch_hexagon, 'fetch_recent', return_value=degraded), \
+                redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(fetch_hexagon.main(['--recent']), fetch_hexagon.EXIT_DEGRADED)
+        self.assertIn('degraded: API failed (x)', out.getvalue())
+        with mock.patch.dict(os.environ, env), \
+                mock.patch.object(fetch_hexagon, 'fetch_recent',
+                                  return_value=dict(COUNTS, complete=True, problems=[])):
+            self.assertEqual(fetch_hexagon.main(['--recent']), fetch_hexagon.EXIT_OK)
+
+    def test_cli_rejects_ignored_flag_combinations(self):
+        for argv in (['--all', '--days', '3'], ['--identifier', '2612.03814', '--days', '1'],
+                     ['--identifier', '2612.03814', '--max-pages', '2'],
+                     ['--recent', '--days', '0']):
+            with self.subTest(argv=argv), mock.patch('sys.stderr', io.StringIO()), \
+                    self.assertRaises(SystemExit) as raised:
+                fetch_hexagon.main(argv)
+            self.assertEqual(raised.exception.code, 2)
 
 
 class HexagonPageTests(unittest.TestCase):
@@ -525,44 +701,98 @@ class HexagonPageTests(unittest.TestCase):
 class HexagonDatabaseTests(unittest.TestCase):
     """Runs the real SQL against MariaDB using connection-local temporary tables."""
 
-    def test_storage_is_idempotent_and_leaves_arxiv_records_alone(self):
+    def setUp(self):
         from config import DB_CONFIG
-        conn = pymysql.connect(**dict(DB_CONFIG, host=os.environ['HEXAGON_TEST_DB_HOST']))
-        self.addCleanup(conn.close)
+        self.conn = pymysql.connect(**dict(DB_CONFIG, host=os.environ['HEXAGON_TEST_DB_HOST']))
+        self.addCleanup(self.conn.close)
         migration = (ROOT / 'database' / 'migrate_hexagon_works.sql').read_text()
-        create = migration[migration.index('CREATE TABLE IF NOT EXISTS'):].replace(
-            'CREATE TABLE IF NOT EXISTS', 'CREATE TEMPORARY TABLE', 1)
-        with conn.cursor() as cur:
-            cur.execute('''CREATE TEMPORARY TABLE papers (
+        statements = [part[part.index('CREATE TABLE IF NOT EXISTS'):]
+                      for part in re.split(r';[ \t]*$', migration, flags=re.MULTILINE)
+                      if 'CREATE TABLE IF NOT EXISTS' in part]
+        self.assertEqual(len(statements), 2)
+        with self.conn.cursor() as cur:
+            cur.execute("""CREATE TEMPORARY TABLE papers (
                 id INT AUTO_INCREMENT PRIMARY KEY, arxiv_id VARCHAR(20) UNIQUE,
-                arxiv_base_id VARCHAR(20) UNIQUE, title TEXT)''')
+                arxiv_base_id VARCHAR(20) UNIQUE, title TEXT)""")
             cur.execute("INSERT INTO papers (arxiv_id, arxiv_base_id, title) "
                         "VALUES ('2612.03814v1', '2612.03814', 'The arXiv paper')")
-            cur.execute(create)
-        conn.commit()
+            for statement in statements:
+                cur.execute(statement.replace('CREATE TABLE IF NOT EXISTS',
+                                              'CREATE TEMPORARY TABLE', 1))
+        self.conn.commit()
 
-        works = page1_works()
+        conn = self.conn
+
+        class KeepOpen:
+            def __getattr__(self, name):
+                return getattr(conn, name)
+
+            def close(self):
+                pass
+        self.keep_open = KeepOpen()
+
+    def fetch(self, requester, **kwargs):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            outcome = fetch_hexagon.fetch_recent(requester=requester,
+                                                 connect=lambda: self.keep_open, **kwargs)
+        return outcome, out.getvalue()
+
+    def query(self, sql):
+        with self.conn.cursor() as cur:
+            cur.execute(sql)
+            return cur.fetchall()
+
+    def test_fallback_then_resume_keeps_the_gap_and_arxiv_rows(self):
+        rss = fixture_bytes('rss_math.CO.xml')
+
+        # 1. First run: no checkpoint, so the whole history is walked.
+        outcome, out = self.fetch(FixtureRequester(pages=full_pages(), rss=rss))
+        self.assertTrue(outcome['complete'], out)
+        self.assertEqual(outcome['inserted'], 4)
+        checkpoint = datetime(2026, 12, 18, 9, 8, 31)
+        self.assertEqual(fetch_hexagon.read_complete_through(self.conn), checkpoint)
+
+        # 2. API down: RSS stores its newest work but the checkpoint holds,
+        # and same-version RSS items leave the API rows untouched.
+        outcome, out = self.fetch(FixtureRequester(fail_api=True, rss=rss))
+        self.assertFalse(outcome['complete'])
+        self.assertEqual((outcome['inserted'], outcome['unchanged']), (1, 2))
+        self.assertEqual(fetch_hexagon.read_complete_through(self.conn), checkpoint)
+        self.assertEqual(self.query('SELECT MAX(version_published_at) FROM hexagon_works'),
+                         ((datetime(2026, 12, 18, 10, 0),),))
+        status = self.query('SELECT last_run_status FROM hexagon_fetch_state')[0][0]
+        self.assertTrue(status.startswith('degraded: API failed'))
+
+        # 3. API back: resume one day before the stored checkpoint, not
+        # before the newest (RSS-inserted) row.
+        outcome, out = self.fetch(FixtureRequester(pages=full_pages(), rss=rss))
+        self.assertIn('since 2026-12-17 09:08:31 UTC', out)
+        self.assertTrue(outcome['complete'], out)
+        self.assertEqual(fetch_hexagon.read_complete_through(self.conn), checkpoint)
+
+        rows = {r[0]: r[1:] for r in self.query(
+            'SELECT hexagon_id, version, license, metadata_source, title, status, authors_json '
+            'FROM hexagon_works')}
+        self.assertEqual(sorted(rows), ['2612.01001', '2612.03482', '2612.03640',
+                                        '2612.03814', '2612.03900'])
+        self.assertEqual(rows['2612.03814'][:5],
+                         (1, 'CC BY 4.0', 'api', 'Wall thresholds for spherical Bruhat intervals',
+                          'published'))
+        self.assertIn('0000-0002-1825-0097', rows['2612.03814'][5])
+        self.assertEqual(rows['2612.03900'][1:3], (None, 'rss'))
+        self.assertEqual(self.query('SELECT arxiv_id, title FROM papers'),
+                         (('2612.03814v1', 'The arXiv paper'),))
+
+    def test_capped_values_fit_the_columns(self):
+        raw = dict(fixture_json('works_page1.json')['works'][0],
+                   authorshipMode='m' * 60, humanUnderstanding='h' * 60,
+                   license='L' * 100, status='s' * 30, title='T ' * 3000)
+        work = hexagon_feed.parse_api_work(raw)
         with redirect_stdout(io.StringIO()):
-            first = fetch_hexagon.store_works(conn, works)
-            second = fetch_hexagon.store_works(conn, works)
-            rss = parse_rss(fixture_bytes('rss_math.CO.xml'))[0]
-            third = fetch_hexagon.store_works(conn, rss)
-        self.assertEqual(first['inserted'], 3)
-        self.assertEqual(second, {'inserted': 0, 'updated': 3, 'kept-newer': 0, 'errors': 0})
-        self.assertEqual(third, {'inserted': 1, 'updated': 2, 'kept-newer': 0, 'errors': 0})
-
-        with conn.cursor() as cur:
-            cur.execute('SELECT arxiv_id, title FROM papers')
-            self.assertEqual(cur.fetchall(), (('2612.03814v1', 'The arXiv paper'),))
-            cur.execute('SELECT hexagon_id, version, license, metadata_source, authors_json '
-                        'FROM hexagon_works ORDER BY hexagon_id')
-            rows = {r[0]: r[1:] for r in cur.fetchall()}
-        self.assertEqual(sorted(rows), ['2612.03482', '2612.03640', '2612.03814', '2612.03900'])
-        # RSS refresh kept the API licence and the structured author list.
-        self.assertEqual(rows['2612.03814'][:3], (1, 'CC BY 4.0', 'rss'))
-        self.assertIn('0000-0002-1825-0097', rows['2612.03814'][3])
-        self.assertEqual(rows['2612.03900'][1], None)
-        self.assertEqual(fetch_hexagon.latest_checkpoint(conn), datetime(2026, 12, 18, 10, 0))
+            counts = fetch_hexagon.store_works(self.conn, [work])
+        self.assertEqual(counts['errors'], 0)
+        self.assertEqual(counts['inserted'], 1)
 
 
 if __name__ == '__main__':

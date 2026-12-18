@@ -29,6 +29,7 @@ DROP TABLE IF EXISTS ignored_candidates;
 DROP TABLE IF EXISTS math_words;
 DROP TABLE IF EXISTS site_stats;
 DROP TABLE IF EXISTS hexagon_works;
+DROP TABLE IF EXISTS hexagon_fetch_state;
 
 -- Re-enable foreign key checks
 SET FOREIGN_KEY_CHECKS = 1;
@@ -436,4 +437,15 @@ CREATE TABLE hexagon_works (
     UNIQUE KEY idx_hexagon_id (hexagon_id),
     INDEX idx_hexagon_published (version_published_at, id),
     INDEX idx_hexagon_arxiv_id (arxiv_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- How far back the stored Hexagon listing is known to be complete.  Only a
+-- complete JSON-API walk advances complete_through; degraded runs (RSS
+-- fallback, truncation, failures) record their status but leave it alone.
+CREATE TABLE hexagon_fetch_state (
+    id TINYINT NOT NULL DEFAULT 1,
+    complete_through DATETIME NULL DEFAULT NULL,  -- UTC
+    last_run_at DATETIME NULL DEFAULT NULL,       -- UTC
+    last_run_status VARCHAR(255) DEFAULT NULL,
+    PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

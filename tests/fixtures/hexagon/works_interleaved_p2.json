@@ -1,0 +1,64 @@
+{
+ "works": [
+  {
+   "identifier": "2612.04004",
+   "id": "hexagon:2612.04004v1",
+   "title": "Only on page two, inside the window",
+   "abstract": "Synthetic.",
+   "subject": "math.CO",
+   "crossListSubjects": [],
+   "authorshipMode": "human",
+   "humanUnderstanding": "all",
+   "status": "published",
+   "createdAt": "2026-12-15 00:00:00",
+   "publishedAt": "2026-12-17 22:00:00",
+   "versionNumber": 1,
+   "license": "CC BY 4.0",
+   "licenseDetails": {
+    "value": "CC BY 4.0",
+    "name": "Creative Commons Attribution 4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/"
+   },
+   "authors": [
+    {
+     "name": "Dee Interleave",
+     "orcid": null,
+     "contributorKind": "person"
+    }
+   ]
+  },
+  {
+   "identifier": "2612.04005",
+   "id": "hexagon:2612.04005v1",
+   "title": "Previous day",
+   "abstract": "Synthetic.",
+   "subject": "math.CO",
+   "crossListSubjects": [],
+   "authorshipMode": "human",
+   "humanUnderstanding": "all",
+   "status": "published",
+   "createdAt": "2026-12-15 00:00:00",
+   "publishedAt": "2026-12-16 10:00:00",
+   "versionNumber": 1,
+   "license": "CC BY 4.0",
+   "licenseDetails": {
+    "value": "CC BY 4.0",
+    "name": "Creative Commons Attribution 4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/"
+   },
+   "authors": [
+    {
+     "name": "Dee Interleave",
+     "orcid": null,
+     "contributorKind": "person"
+    }
+   ]
+  }
+ ],
+ "page": {
+  "limit": 50,
+  "next_cursor": "il-3",
+  "has_more": true,
+  "total": 6
+ }
+}
