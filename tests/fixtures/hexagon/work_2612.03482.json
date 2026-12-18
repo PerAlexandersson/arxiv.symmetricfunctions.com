@@ -1,0 +1,20 @@
+{"work": {
+  "identifier": "2612.03482",
+  "id": "hexagon:2612.03482v1",
+  "versionId": "2612.03482v1",
+  "title": "The fashion game on complete multipartite graphs",
+  "abstract": "Conformists and rebels.",
+  "subject": "math.CO",
+  "crossListSubjects": ["cs.GT"],
+  "authorshipMode": "human",
+  "humanUnderstanding": "all",
+  "status": "published",
+  "createdAt": "2026-12-15 14:51:44",
+  "publishedAt": "2026-12-16 09:14:38",
+  "versionNumber": 1,
+  "arxivId": "2612.25267",
+  "license": "CC0 1.0",
+  "licenseDetails": {"value": "CC0 1.0", "name": "CC0 1.0 Universal Public Domain Dedication", "url": "https://creativecommons.org/publicdomain/zero/1.0/"},
+  "authors": [{"name": "Yu Goto", "orcid": null, "contributorKind": "person"}],
+  "withdrawnAt": null
+}}

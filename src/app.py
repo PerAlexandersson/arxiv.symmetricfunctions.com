@@ -99,6 +99,9 @@ app.register_blueprint(lists_bp)
 from watch import watch_bp
 app.register_blueprint(watch_bp)
 
+from hexagon_views import hexagon_bp
+app.register_blueprint(hexagon_bp)
+
 from api_v1 import configure_api
 app.register_blueprint(configure_api(lambda: sf_labels))
 

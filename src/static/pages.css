@@ -802,3 +802,24 @@
   color: #4a4;
   font-weight: 600;
 }
+
+/* Hexagon (hexagonmath.org) works: always visibly distinct from arXiv */
+.hexagon-badge {
+  display: inline-block;
+  padding: 0.05em 0.45em;
+  border-radius: 3px;
+  background: #6b3fa0;
+  color: #fff;
+  font-size: 0.75em;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+.hexagon-badge--small { font-size: 0.7rem; margin-right: 0.3rem; }
+.paper--hexagon { border-left: 3px solid #6b3fa0; padding-left: 0.6rem; }
+.hexagon-intro { color: var(--c-muted, #666); font-size: 0.9rem; max-width: 50rem; }
+.hexagon-meta { font-size: 0.85rem; color: var(--c-muted, #666); margin: 0.4rem 0; }
+.hexagon-attribution { font-style: italic; }
+:root.dark .hexagon-badge { background: #9b6fd0; color: #111; }
+:root.dark .paper--hexagon { border-left-color: #9b6fd0; }

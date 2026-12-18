@@ -1,0 +1,90 @@
+{
+  "works": [
+    {
+      "identifier": "2612.03814",
+      "id": "hexagon:2612.03814v1",
+      "title": "Wall thresholds for\n  spherical Bruhat intervals",
+      "abstract": "Let $\\mu\\leq\\lambda$ be dominant coweights.\n\nWe prove $0<\\alpha<1$ bounds.",
+      "subject": "math.RT",
+      "crossListSubjects": ["math.CO"],
+      "authorshipMode": "mixed",
+      "humanUnderstanding": "all",
+      "comments": null,
+      "status": "published",
+      "createdAt": "2026-12-18 08:18:55",
+      "publishedAt": "2026-12-18 09:08:31",
+      "versionNumber": 1,
+      "versionCreatedAt": "2026-12-18 08:18:55",
+      "pageCount": 21,
+      "doi": null,
+      "arxivId": null,
+      "license": "CC BY 4.0",
+      "licenseDetails": {"value": "CC BY 4.0", "name": "Creative Commons Attribution 4.0", "url": "https://creativecommons.org/licenses/by/4.0/"},
+      "authors": [
+        {"id": "a1", "name": "Ada Example", "orcid": "0000-0002-1825-0097", "affiliation": "Somewhere", "contributorKind": "person", "organizationId": null, "organizationSlug": null, "claimed": 0},
+        {"id": "a2", "name": "Bo Sample", "orcid": "not-an-orcid", "affiliation": null, "contributorKind": "person", "organizationId": null, "organizationSlug": null, "claimed": 0}
+      ],
+      "mscCodes": [], "tags": [], "tools": [],
+      "links": {"record": "https://hexagonmath.org/abs/2612.03814v1", "pdf": "https://hexagonmath.org/pdf/2612.03814v1"}
+    },
+    {
+      "identifier": "2612.03640",
+      "id": "hexagon:2612.03640v3",
+      "title": "Containers for sparse hypergraphs",
+      "abstract": "A third version.",
+      "subject": "math.CO",
+      "crossListSubjects": ["math.PR", "math.CO"],
+      "authorshipMode": "no-human-author-claimed",
+      "humanUnderstanding": "none",
+      "comments": "Lean 4 formalisation of Theorem 1.1.",
+      "status": "published",
+      "createdAt": "2026-12-17 23:17:38",
+      "publishedAt": "2026-12-18 01:14:05",
+      "versionNumber": 3,
+      "doi": null,
+      "arxivId": null,
+      "license": "HEX 1.0",
+      "licenseDetails": {"value": "HEX 1.0", "name": "hexagonmath.org perpetual, non-exclusive license", "url": "https://hexagonmath.org/licenses/nonexclusive-distrib/1.0/", "slug": "nonexclusive-distrib"},
+      "authors": [
+        {"id": "o1", "name": "Example Research Lab", "orcid": null, "contributorKind": "organization", "organizationId": "org_1", "organizationSlug": "example-lab", "claimed": 0}
+      ]
+    },
+    {
+      "identifier": "2612.3640",
+      "id": "hexagon:2612.3640v1",
+      "title": "Malformed identifier",
+      "abstract": "Must be skipped.",
+      "subject": "math.CO",
+      "crossListSubjects": [],
+      "status": "published",
+      "publishedAt": "2026-12-17 20:00:00",
+      "versionNumber": 1,
+      "license": "CC0 1.0",
+      "authors": [{"name": "Nobody", "contributorKind": "person"}]
+    },
+    {
+      "identifier": "2612.03482",
+      "id": "hexagon:2612.03482v1",
+      "title": "The fashion game on complete multipartite graphs",
+      "abstract": "Conformists and rebels.",
+      "subject": "math.CO",
+      "crossListSubjects": ["cs.GT"],
+      "authorshipMode": "human",
+      "humanUnderstanding": "all",
+      "comments": null,
+      "status": "published",
+      "createdAt": "2026-12-15 14:51:44",
+      "publishedAt": "2026-12-16T09:14:38.760Z",
+      "versionNumber": 1,
+      "doi": "10.1000/example.42",
+      "arxivId": "2612.25267",
+      "license": "CC0 1.0",
+      "licenseDetails": {"value": "CC0 1.0", "name": "CC0 1.0 Universal Public Domain Dedication", "url": "https://creativecommons.org/publicdomain/zero/1.0/"},
+      "authors": [
+        {"name": "Yu Goto", "orcid": null, "contributorKind": "person"},
+        {"name": "Yo Sano", "orcid": null, "contributorKind": "person"}
+      ]
+    }
+  ],
+  "page": {"limit": 50, "next_cursor": "cursor-page-2", "has_more": true, "total": 5}
+}

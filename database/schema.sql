@@ -28,6 +28,7 @@ DROP TABLE IF EXISTS keywords;
 DROP TABLE IF EXISTS ignored_candidates;
 DROP TABLE IF EXISTS math_words;
 DROP TABLE IF EXISTS site_stats;
+DROP TABLE IF EXISTS hexagon_works;
 
 -- Re-enable foreign key checks
 SET FOREIGN_KEY_CHECKS = 1;
@@ -404,3 +405,35 @@ CREATE TABLE site_stats (
 INSERT INTO site_stats (id, paper_count, author_count, latest_date)
 SELECT 1, COUNT(*), (SELECT COUNT(*) FROM authors), MAX(published_date)
 FROM papers;
+
+-- ============================================================================
+-- Hexagon works (hexagonmath.org), kept apart from arXiv `papers` because
+-- Hexagon identifiers share the arXiv YYMM.NNNNN shape. See migrate_hexagon_works.sql.
+-- ============================================================================
+CREATE TABLE hexagon_works (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    hexagon_id VARCHAR(20) NOT NULL,              -- stable Hexagon identifier, e.g. 2612.03814 (not an arXiv ID)
+    version SMALLINT UNSIGNED NOT NULL DEFAULT 1, -- latest public version seen
+    title TEXT NOT NULL,
+    abstract TEXT NOT NULL,
+    authors_json TEXT NOT NULL,                   -- [{"name","orcid","kind"}] in Hexagon order
+    primary_subject VARCHAR(20) DEFAULT NULL,
+    subjects TEXT NOT NULL,                       -- space-separated, primary first
+    comments TEXT,
+    license VARCHAR(64) DEFAULT NULL,             -- e.g. "CC BY 4.0"; NULL if only seen via RSS
+    license_name VARCHAR(255) DEFAULT NULL,
+    license_url VARCHAR(512) DEFAULT NULL,
+    doi VARCHAR(100) DEFAULT NULL,
+    arxiv_id VARCHAR(20) DEFAULT NULL,            -- arXiv twin declared by Hexagon, if any
+    authorship_mode VARCHAR(40) DEFAULT NULL,     -- Hexagon text-origin declaration
+    human_understanding VARCHAR(40) DEFAULT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'published',
+    submitted_at DATETIME NULL DEFAULT NULL,      -- Hexagon createdAt (UTC)
+    version_published_at DATETIME NOT NULL,       -- latest version publishedAt (UTC)
+    metadata_source ENUM('api','rss') NOT NULL DEFAULT 'api',
+    first_seen_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY idx_hexagon_id (hexagon_id),
+    INDEX idx_hexagon_published (version_published_at, id),
+    INDEX idx_hexagon_arxiv_id (arxiv_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -113,6 +113,27 @@ python3 fetch_arxiv.py --recent --days 7
 python3 fetch_arxiv.py --backfill --start-date 2024-01-01 --end-date 2024-12-31
 ```
 
+#### Hexagon math.CO (optional)
+
+[Hexagon](https://hexagonmath.org) is a preprint server separate from arXiv.
+`fetch_hexagon.py` stores its math.CO works (including cross-listings) in the
+separate `hexagon_works` table, shown at `/hexagon`. Hexagon identifiers have
+the same `YYMM.NNNNN` shape as arXiv identifiers but name different works, so
+they never enter `papers` and are always displayed as `hexagon:YYMM.NNNNNvN`.
+Apply `database/migrate_hexagon_works.sql` first.
+
+```bash
+python3 fetch_hexagon.py --recent --days 1 --dry-run   # validate upstream, no DB access
+python3 fetch_hexagon.py --all                          # first fill (about 1,500 works)
+python3 fetch_hexagon.py --recent                       # resume from stored checkpoint
+python3 fetch_hexagon.py --identifier 2612.03814        # one work
+```
+
+The primary source is the documented JSON API (`/api/v1/works?subject=math.CO`,
+cursor-paginated). The official RSS (`/rss/math.CO`) lists only the 50 newest
+works, which can be less than a day's volume, so it serves as a coverage check
+and a degraded fallback when the API fails.
+
 ### 5. Run the Web Interface
 
 ```bash
@@ -360,6 +381,9 @@ arxiv.symmetricfunctions.com/
     ├── config.py             # Configuration loader
     ├── db.py                 # Shared database helpers
     ├── fetch_arxiv.py        # arXiv paper fetching script
+    ├── fetch_hexagon.py      # Hexagon math.CO fetching script
+    ├── hexagon_feed.py       # Hexagon API/RSS client and parser
+    ├── hexagon_views.py      # /hexagon listing blueprint
     ├── auto_tag.py           # Tag papers with curated keywords
     ├── extract_keywords.py   # Extract keyword candidates from corpus
     ├── doi_lookup.py         # Find DOIs via Crossref API

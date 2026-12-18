@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% from '_macros.html' import render_pagination with context %}
+
+{% block title %}Hexagon math.CO — arXiv Combinatorics{% endblock %}
+
+{% block content %}
+<h2 class="page-title">
+  <span class="hexagon-badge" title="Preprint server hexagonmath.org — not arXiv">Hexagon</span>
+  math.CO
+  <a href="{{ hexagon_url }}/search?subject=math.CO" target="_blank" rel="noopener"
+     class="page-title__link">↗ hexagonmath.org</a>
+</h2>
+
+<p class="hexagon-intro">
+  Works in Combinatorics, including cross-listings, from
+  <a href="{{ hexagon_url }}" target="_blank" rel="noopener">Hexagon</a>,
+  a preprint server separate from arXiv. Metadata comes from Hexagon’s public API;
+  each entry links to its record there and shows the licence its authors chose.
+  Hexagon identifiers are shown as <code>hexagon:YYMM.NNNNNvN</code> and
+  are not arXiv identifiers.
+</p>
+
+{% if unavailable %}
+  <p>The Hexagon listing is not available yet.</p>
+{% elif works %}
+  <div class="stats">{{ total }} Hexagon work{% if total != 1 %}s{% endif %}</div>
+  {% for work in works %}
+  <div class="paper paper--hexagon" id="{{ work.source_id | replace(':', '-') }}">
+    <div class="paper-authors-row">
+      <div class="paper-date">
+        <span class="hexagon-badge hexagon-badge--small" title="Hexagon work, not arXiv">Hexagon</span>
+        {{ work.version_published_at.strftime('%Y-%m-%d') if work.version_published_at else '' }}
+        {% if work.version > 1 %}
+          <span class="version-indicator" title="Hexagon version {{ work.version }}">v{{ work.version }}</span>
+        {% endif %}
+      </div>
+      <div class="paper-authors">
+        {% for author in work.authors %}
+          {% if author.orcid %}<a href="https://orcid.org/{{ author.orcid }}" target="_blank" rel="noopener" title="ORCID {{ author.orcid }}">{{ author.name }}</a>{% else %}{{ author.name }}{% endif %}{% if not loop.last %}, {% endif %}
+        {% endfor %}
+      </div>
+      <div class="paper-links">
+        <a href="{{ work.urls.record }}" target="_blank" rel="noopener" title="View {{ work.source_id }} on Hexagon">HEXAGON</a>
+        <span class="bullet" aria-hidden="true">•</span>
+        <a href="{{ work.urls.pdf }}" target="_blank" rel="noopener" title="PDF of {{ work.source_id }} on Hexagon">PDF</a>
+        <span class="bullet" aria-hidden="true">•</span>
+        <a href="{{ work.urls.bibtex }}" target="_blank" rel="noopener" title="Hexagon BibTeX entry">BIB</a>
+        {% if work.arxiv_twin %}
+        <span class="bullet" aria-hidden="true">•</span>
+        {% if work.arxiv_twin_local %}
+        <a href="/paper/{{ work.arxiv_twin }}" title="arXiv version declared by Hexagon">ARXIV</a>
+        {% else %}
+        <a href="https://arxiv.org/abs/{{ work.arxiv_twin }}" target="_blank" rel="noopener" title="arXiv version declared by Hexagon">ARXIV</a>
+        {% endif %}
+        {% endif %}
+      </div>
+    </div>
+
+    <details class="abstract-details">
+      <summary class="paper-title">{{ work.title }}</summary>
+      <div class="hexagon-meta">
+        <a href="{{ work.urls.stable }}" target="_blank" rel="noopener"><code>{{ work.source_id }}</code></a>
+        {% if work.subjects %} · {{ work.subjects | join(', ') }}{% endif %}
+        {% if work.submitted_at %} · submitted {{ work.submitted_at.strftime('%Y-%m-%d') }}{% endif %}
+        {% if work.doi %} · <a href="https://doi.org/{{ work.doi }}" target="_blank" rel="noopener">DOI</a>{% endif %}
+      </div>
+      <div class="paper-abstract">{{ work.abstract }}</div>
+      {% if work.comments %}<div class="hexagon-meta">Comments: {{ work.comments }}</div>{% endif %}
+      {% if work.authorship_label or work.understanding_label %}
+      <div class="hexagon-meta">
+        Hexagon declaration:
+        {% if work.authorship_label %}{{ work.authorship_label }}{% endif %}{% if work.authorship_label and work.understanding_label %}; {% endif %}
+        {% if work.understanding_label %}human understanding of {{ work.understanding_label }}{% endif %}
+      </div>
+      {% endif %}
+      <div class="hexagon-meta hexagon-attribution">
+        From <a href="{{ work.urls.record }}" target="_blank" rel="noopener">Hexagon {{ work.hexagon_id }}v{{ work.version }}</a>
+        by {{ work.authors | map(attribute='name') | join(', ') }}.
+        {% if work.license_url %}Licence: <a href="{{ work.license_url }}" target="_blank" rel="noopener">{{ work.license_name or work.license }}</a>.
+        {% elif work.license %}Licence: {{ work.license }}.
+        {% else %}Licence: see the Hexagon record.{% endif %}
+      </div>
+    </details>
+  </div>
+  {% endfor %}
+  {{ render_pagination(page, total_pages, '/hexagon?page=') }}
+{% else %}
+  <p>No Hexagon works have been fetched yet.</p>
+{% endif %}
+{% endblock %}

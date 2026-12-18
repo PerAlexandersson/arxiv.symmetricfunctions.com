@@ -1,5 +1,67 @@
 # Handoff
 
+## Committed (not deployed) — Hexagon math.CO feed, 2026-12-18
+
+Branch `hexagon-feed`. Source and local verification only: no production
+deploy, no migration applied anywhere, no cron change. Ownership released for
+`src/hexagon_feed.py`, `src/fetch_hexagon.py`, `src/hexagon_views.py`,
+`src/templates/hexagon.html`, `src/app.py`, `src/templates/base.html`,
+`src/static/pages.css`, `database/migrate_hexagon_works.sql`,
+`database/schema.sql`, `tests/test_hexagon_feed.py`, `tests/fixtures/hexagon/`,
+`README.md`, `CLAUDE.md` and this entry.
+
+What works: `fetch_hexagon.py` walks the documented JSON API
+(`/api/v1/works?subject=math.CO`, cursor pages of 50, newest version first,
+cross-listings included) back to the stored checkpoint minus one day. Works go
+to the new `hexagon_works` table, never `papers`. Hexagon IDs share arXiv's
+`YYMM.NNNNN` shape but name different works (Hexagon 2612.03482 declares arXiv
+twin 2612.25267). They are always shown as `hexagon:IDvN` with a Hexagon badge.
+Links go to hexagonmath.org only, and the view does not route a Hexagon ID to
+`/paper/`. Stored: stable ID, version, authors with ORCID, subjects, licence
+(name and URL), comments, DOI, declared arXiv twin, Hexagon's text-origin
+declarations, and submitted/version-published times in UTC. Older versions never
+replace newer ones. Per-work savepoints skip a bad work, as in `fetch_arxiv.py`.
+API failure falls back to RSS, and RSS refreshes keep API-only fields. If both
+fail, the run exits 1. RSS is also checked for coverage after each run. A
+missing table gives a migration hint, and `/hexagon` returns a 503 page before
+the migration is applied. A nav icon links to `/hexagon`.
+
+Verification: 237 Python tests pass (204 before plus 33 new, fixture-based).
+Three opt-in DB tests skip. With `HEXAGON_TEST_DB_HOST=db`, the MariaDB
+temporary-table test passes. It covers idempotence, RSS preservation and an
+untouched colliding `papers` row. A live run into a temporary table stored 196
+works over two days (4 pages) with zero errors and full RSS coverage. Rerunning
+from the checkpoint updated 150. `/hexagon` rendered 20 real works with no
+`/paper/` or arXiv links. JS syntax check, `git diff --check`, Python 3.9 AST
+parse and the symlink scan were clean.
+
+Upstream limitations (observed 2026-12-18):
+- RSS returns only 50 items. On 2026-12-18 that covered about 8 hours, while 150
+  math.CO works appeared in 24 hours, so RSS alone loses works between daily
+  runs. RSS also lacks licence, ORCID, arXiv twin and submission time. It joins
+  authors in one comma-separated `dc:creator`, which the parser splits lossily.
+- OpenAPI documents parameters but not the work schema. The parser was checked
+  against live responses, and drift skips items with warnings.
+  `publishedAt` mixes `YYYY-MM-DD HH:MM:SS` and ISO `...T...Z`. It is the
+  latest version's time, so v1's publication time is not exposed;
+  `createdAt` is shown as "submitted". The single-work endpoint wraps
+  `{"work": ...}`, while the list endpoint does not.
+- API titles can carry TeX accents (`R\'enyi`) where RSS has Unicode. They are
+  shown as-is, like arXiv titles. Licences seen: CC BY 4.0, CC BY-SA 4.0,
+  CC0 1.0, HEX 1.0, HEX NOAI 1.0.
+- robots.txt disallows `/search` and `/api/query`, so neither is used.
+  `/abs/<id>` redirects (307) to `/<id>`, so links use `/<id>`.
+
+Not included (follow-ups): keyword tagging, search, author pages, feeds,
+lists and `/api/v1` for Hexagon works; mixing them into the main arXiv listing.
+
+Needs separate authorization: (1) apply `database/migrate_hexagon_works.sql`
+(additive, idempotent) locally and on production. (2) Deploy with
+`sync_to_prod.sh` after the migration. (3) One-off `fetch_hexagon.py --all` (~31
+pages). (4) Add a cron entry, for example after the arXiv update:
+`50 6 * * * cd ~/domains/arxiv.symmetricfunctions.com/src && ~/virtualenv/domains/arxiv.symmetricfunctions.com/3.9/bin/python3 fetch_hexagon.py --recent >> ~/logs/hexagon-update.log 2>&1`.
+Hexagon publishes daily, so a 7-day schedule fits better than the Tuesday–Saturday arXiv one.
+
 ## Completed — production DOI corrections, 2026-12-16
 
 Released HANDOFF.md and docs/DOI_REPAIR_2026-12-16.md. All 11 remaining

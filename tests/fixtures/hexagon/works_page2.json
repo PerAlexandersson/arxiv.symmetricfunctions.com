@@ -1,0 +1,22 @@
+{
+  "works": [
+    {
+      "identifier": "2612.01001",
+      "id": "hexagon:2612.01001v2",
+      "title": "An older revised work",
+      "abstract": "Second version.",
+      "subject": "math.CO",
+      "crossListSubjects": [],
+      "authorshipMode": "human",
+      "humanUnderstanding": "all",
+      "status": "published",
+      "createdAt": "2026-12-01 10:00:00",
+      "publishedAt": "2026-12-10 12:00:00",
+      "versionNumber": 2,
+      "license": "CC BY-SA 4.0",
+      "licenseDetails": {"value": "CC BY-SA 4.0", "name": "Creative Commons Attribution-ShareAlike 4.0", "url": "https://creativecommons.org/licenses/by-sa/4.0/"},
+      "authors": [{"name": "Cy Older", "orcid": null, "contributorKind": "person"}]
+    }
+  ],
+  "page": {"limit": 50, "next_cursor": null, "has_more": false, "total": 5}
+}

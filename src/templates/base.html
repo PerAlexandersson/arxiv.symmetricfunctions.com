@@ -31,7 +31,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='favicon-180.png') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='layout.css') }}?v=2">
     <link rel="stylesheet" href="{{ url_for('static', filename='shared.css') }}?v=4">
-    <link rel="stylesheet" href="{{ url_for('static', filename='pages.css') }}?v=2">
+    <link rel="stylesheet" href="{{ url_for('static', filename='pages.css') }}?v=3">
     {% if request.endpoint and request.endpoint.startswith('admin.') %}
     <link rel="stylesheet" href="{{ url_for('static', filename='admin.css') }}?v=2">
     {% endif %}
@@ -115,6 +115,9 @@
                   </a>
                   <a href="/keywords" class="nav-icon-btn nav-icon-primary" title="Keywords" aria-label="Keywords">
                     <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M17.707 9.293a1 1 0 010 1.414l-7 7a1 1 0 01-1.414 0l-7-7A.997.997 0 012 10V5a3 3 0 013-3h5c.256 0 .512.098.707.293l7 7zM5 6a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd"/></svg>
+                  </a>
+                  <a href="/hexagon" class="nav-icon-btn nav-icon-primary" title="Hexagon math.CO (separate preprint server)" aria-label="Hexagon math.CO">
+                    <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M10 1.5l7.4 4.25v8.5L10 18.5l-7.4-4.25v-8.5L10 1.5zm0 2.3L4.6 6.9v6.2l5.4 3.1 5.4-3.1V6.9L10 3.8z"/></svg>
                   </a>
                   <a href="/tools" class="nav-icon-btn nav-icon-primary" title="Tools" aria-label="Tools">
                     <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M19 5.5a4.5 4.5 0 01-4.791 4.49c-.873-.055-1.808.128-2.368.8l-6.024 7.23a2.724 2.724 0 11-3.837-3.837l7.23-6.024c.672-.56.855-1.495.8-2.368A4.5 4.5 0 0114.5 1c.74 0 1.441.178 2.06.494.196.1.296.321.24.533a.753.753 0 01-.218.37L14.5 4.48l.673 2.347L17.52 7.5l2.083-2.083a.753.753 0 01.37-.218c.212-.056.432.044.533.24.316.619.494 1.32.494 2.06zM4.867 17.133a.75.75 0 11-1.06-1.06.75.75 0 011.06 1.06z" clip-rule="evenodd"/></svg>

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">
+<channel>
+<title>Hexagon — math.CO — Combinatorics</title>
+<link>https://hexagonmath.org/search?subject=math.CO</link>
+<description>The 50 most recently published Hexagon works in math.CO — Combinatorics, including cross-listings. Each paper has one stable feed identity; links show its latest public version.</description>
+<language>en</language><ttl>15</ttl>
+<atom:link href="https://hexagonmath.org/rss/math.CO" rel="self" type="application/rss+xml" />
+<item>
+<title>A brand-new work only in RSS</title>
+<link>https://hexagonmath.org/2612.03900v1</link><guid isPermaLink="true">https://hexagonmath.org/2612.03900</guid>
+<pubDate>Fri, 18 Dec 2026 10:00:00 GMT</pubDate>
+<dc:creator>Ada Lovelace, Emmy Noether</dc:creator>
+<description>&lt;p&gt;For $0&amp;lt;\alpha&amp;lt;1$ we settle Gu&amp;apos;s conjecture.&lt;/p&gt;&lt;p&gt;Second paragraph.&lt;/p&gt;</description>
+<category>math.IT</category>
+<category>math.CO</category>
+</item>
+<item>
+<title>Wall thresholds for spherical Bruhat intervals</title>
+<link>https://hexagonmath.org/2612.03814v1</link><guid isPermaLink="true">https://hexagonmath.org/2612.03814</guid>
+<pubDate>Fri, 18 Dec 2026 09:08:31 GMT</pubDate>
+<dc:creator>Ada Example, Bo Sample</dc:creator>
+<description>&lt;p&gt;Abstract.&lt;/p&gt;</description>
+<category>math.RT</category>
+<category>math.CO</category>
+</item>
+<item>
+<title>Containers for sparse hypergraphs</title>
+<link>https://hexagonmath.org/2612.03640v3</link><guid isPermaLink="true">https://hexagonmath.org/2612.03640</guid>
+<pubDate>Fri, 18 Dec 2026 01:14:05 GMT</pubDate>
+<dc:creator>Example Research Lab</dc:creator>
+<description>&lt;p&gt;A third version.&lt;/p&gt;</description>
+<category>math.CO</category>
+</item>
+<item>
+<title>Foreign host</title>
+<link>https://evil.example/2612.09999v1</link><guid isPermaLink="true">https://evil.example/2612.09999</guid>
+<pubDate>Fri, 18 Dec 2026 01:00:00 GMT</pubDate>
+<dc:creator>Mallory</dc:creator>
+<description>x</description>
+<category>math.CO</category>
+</item>
+</channel>
+</rss>
