@@ -180,6 +180,10 @@ def upsert_work(cursor, work: HexagonWork) -> Tuple[str, int]:
         f"UPDATE hexagon_works SET {', '.join(assignments)} WHERE id = %s",
         (*params, row_id),
     )
+    # PyMySQL reports changed rows (not matched rows), so a refresh that
+    # rewrote identical values counts as unchanged.
+    if cursor.rowcount == 0:
+        return 'unchanged', row_id
     return 'updated', row_id
 
 

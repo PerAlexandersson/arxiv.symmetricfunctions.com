@@ -1,10 +1,14 @@
 # Handoff
 
-## Committed (not deployed) — Hexagon math.CO feed, 2026-12-18
+## Merged, not yet deployed — Hexagon math.CO feed, 2026-12-18
 
-Branch `hexagon-feed`: initial commit 7fb0409 plus the review-fix commit.
-Source and local verification only: no production deploy, no migration
-applied anywhere, no cron change. Ownership released for every file below.
+Per authorized the rollout on 2026-12-18. `hexagon-feed` (7fb0409, 41e5946)
+is fast-forwarded into `main` and pushed. The local migration is applied, and a
+local first fetch stored 1,604 works with the checkpoint set. **Production is
+blocked:** Docker's `/ssh-agent` socket refuses connections, so SSH to the host
+(and to GitHub) fails with `publickey`. There is no constrained bridge for this
+site. Production migration, deploy, first fetch and cron are not done; see
+"Remaining production steps" below. Ownership released for every file below.
 Files: `src/hexagon_feed.py`, `src/fetch_hexagon.py`, `src/hexagon_views.py`,
 `src/templates/hexagon.html`, `src/app.py`, `src/templates/base.html`,
 `src/static/pages.css`, `database/migrate_hexagon_works.sql`,
@@ -86,17 +90,30 @@ Not included (follow-ups): keyword tagging, search, author pages, feeds, lists
 and `/api/v1` for Hexagon works; mixing them into the main arXiv listing;
 withdrawal re-checks.
 
-Needs separate authorization:
-1. Apply `database/migrate_hexagon_works.sql` locally and on production. It is
-   additive and idempotent, and creates `hexagon_works` and
-   `hexagon_fetch_state`.
-2. Deploy with `sync_to_prod.sh`, after the migration.
-3. Run `fetch_hexagon.py --recent` once. With no checkpoint it walks the full
-   history (32 pages).
-4. Add a cron entry, for example:
+Follow-up commit after the merge: a refresh that rewrites identical values
+now counts as "unchanged" (PyMySQL reports changed rows), so the log no longer
+shows about 165 spurious "updated" works per run. 251 tests pass.
+
+Local rollout (2026-12-18, local MariaDB `db`): migration applied; first
+`--recent` stored 1,604 works, 0 errors, checkpoint 2026-12-18 22:38:08 UTC,
+RSS coverage complete. A second run walked from one day earlier: 168 unchanged,
+checkpoint held, exit 0. `/hexagon` renders 20 cards with a next-page link.
+Four Hexagon IDs equal stored arXiv base IDs, and those `papers` rows stayed
+untouched (82,505 papers before and after). 21 works declare an arXiv twin.
+
+Remaining production steps (authorized; need a working SSH agent in Docker,
+or run from the host):
+1. Back up production code/config and a consistent DB dump, as for earlier
+   migrations, under `~/domains/arxiv.symmetricfunctions.com/backups/`.
+2. Apply `database/migrate_hexagon_works.sql` on production. It is additive
+   and idempotent, and creates `hexagon_works` and `hexagon_fetch_state`.
+3. Deploy with `./sync_to_prod.sh` from clean `main`.
+4. Run `fetch_hexagon.py --recent` once with the cron Python 3.9. With no
+   checkpoint it walks the full history (about 33 pages).
+5. Add the cron entry and record it in `CRONJOBS.md`:
    `50 6 * * * cd ~/domains/arxiv.symmetricfunctions.com/src && ~/virtualenv/domains/arxiv.symmetricfunctions.com/3.9/bin/python3 fetch_hexagon.py --recent >> ~/logs/hexagon-update.log 2>&1`.
-   Exit 2 means degraded and is logged. Hexagon publishes daily, so a 7-day
-   schedule fits better than the Tuesday–Saturday arXiv one.
+   Exit 2 means degraded and is logged. Hexagon publishes daily, so it runs
+   every day, unlike the Tuesday–Saturday arXiv fetch.
 
 ## Completed — production DOI corrections, 2026-12-16
 

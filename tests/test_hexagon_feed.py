@@ -85,6 +85,7 @@ class RecordingCursor:
         self.fetchall_values = []
         self.queries = []
         self.lastrowid = 41
+        self.rowcount = 1
         self.fail_on = fail_on or {}
 
     def execute(self, query, params=None):
@@ -426,6 +427,14 @@ class StorageTests(unittest.TestCase):
         cursor = RecordingCursor(fetchone_values=[(7, 1, 'api')])
         self.assertEqual(fetch_hexagon.upsert_work(cursor, rss_work), ('unchanged', 7))
         self.assertEqual(len(cursor.queries), 1)
+
+    def test_identical_refresh_counts_as_unchanged(self):
+        work = hexagon_feed.parse_api_work(fixture_json('work_2612.03482.json')['work'])
+        cursor = RecordingCursor(fetchone_values=[(7, work.version, 'api')])
+        cursor.rowcount = 0  # MariaDB changed no values
+        action, row_id = fetch_hexagon.upsert_work(cursor, work)
+        self.assertEqual((action, row_id), ('unchanged', 7))
+        self.assertTrue(cursor.queries[-1][0].startswith('UPDATE hexagon_works'))
 
     def test_rss_newer_version_keeps_api_only_fields_and_status(self):
         rss_work = parse_rss(fixture_bytes('rss_math.CO.xml'))[0][2]  # 2612.03640v3
