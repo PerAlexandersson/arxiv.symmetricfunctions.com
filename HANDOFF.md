@@ -1,6 +1,46 @@
 # Handoff
 
-## Merged, not yet deployed — Hexagon math.CO feed, 2026-12-18 (updated 12-20)
+## Deployed — Hexagon math.CO feed, 2026-12-20
+
+The host supervisor completed the rollout authorized on December 18, deploying
+`5964bd5` from a clean `main` checkout. The production URL is
+https://arxiv.symmetricfunctions.com/hexagon.
+
+- Verified backup (tar and gzip integrity, private permissions):
+  `/home/symmetricf/domains/arxiv.symmetricfunctions.com/backups/pre-hexagon-20261220T105345Z`.
+  Includes code, crontab, database dump and the applied migration.
+- The additive migration created `hexagon_works` and `hexagon_fetch_state`.
+  The arXiv `papers` count was 86,727 before migration, after migration and
+  after both Hexagon fetches.
+- Deploy completed with the existing server environment configuration and the
+  matching static `.htaccess` retained. All requirements were already installed;
+  Passenger restarted, 2,647 SymCat labels refreshed, and nine deployed runtime
+  files matched their local SHA-256 hashes. Author-name cleaning at ingestion
+  (`4a63699`) is live. Bulk stored-author cleanup awaits separate authorization.
+- Local unit tests: 259, four opt-in skips; JavaScript syntax check passed.
+  Both production Python 3.9 and 3.11 compiled the Hexagon modules. Python 3.9
+  dry run found 156 valid works, exit 0.
+- First Python 3.9 fetch: 1,817 works in 37 pages, 1,817 inserted, zero errors,
+  all 50 RSS works covered, exit 0. Checkpoint advanced to
+  2026-12-20 10:53:22 UTC. Resume: 156 works in five pages, all unchanged,
+  zero errors, checkpoint unchanged, exit 0. The database shows `complete`,
+  1,808 published and nine withdrawn works, with 21 declared arXiv twins.
+- `/`, `/hexagon`, `/hexagon?page=2`, `/api/v1/status` and `/static/pages.css?v=4`
+  returned HTTP 200. Live CSS matched local source. Chrome verified 20 cards,
+  proper light and dark styling, namespaced IDs, authorship chips and Hexagon
+  record/PDF/BIB links. A declared twin on page 12 links correctly to arxiv.org.
+- Installed both requested cron entries at 12:00 CET, daily at 06:50 (`--recent`),
+  weekly Sundays at 05:20 (`--all`), using Python 3.9 and
+  `~/logs/hexagon-update.log`. The exact four-line addition was verified against
+  the backup (`crontab.txt` to `crontab-installed.txt`). Existing cron entries
+  were preserved. `CRONJOBS.md` is updated. The first scheduled execution is
+  pending; both manual fetches succeeded.
+
+All rollout steps completed. Recovery and cron receipts are in the backup
+directory. Ownership of the production rollout, this handoff and local cron
+documentation is released.
+
+## Development and local verification — Hexagon math.CO feed, 2026-12-18 (updated 12-20)
 
 **Supervisor runbook: `docs/HEXAGON_SUPERVISOR_ROLLOUT.md`** (backup, migration,
 deploy, first full-history fetch, two cron lines, checks, rollback).
@@ -31,20 +71,19 @@ Second Fable review (2026-12-20) of `b01ad10..869eb09`, all fixed on main:
   The list does carry `status` (9 `withdrawn` seen), so the weekly walk covers
   withdrawals. The earlier "no withdrawnAt" note is moot.
 
-Verification: 259 tests pass (4 opt-in skips). With `HEXAGON_TEST_DB_HOST=db`,
-all 55 Hexagon tests pass on MariaDB. The files parse at Python 3.9 but were
-not executed under 3.9. A live local `--all` saw 1,810 of 1,810 works over
+Verification before production rollout: 259 tests pass (4 opt-in skips). With
+`HEXAGON_TEST_DB_HOST=db`, all 55 Hexagon tests pass on MariaDB. The files parsed
+at Python 3.9. A live local `--all` saw 1,810 of 1,810 works over
 37 pages: 206 inserted, 26 updated, 1,578 unchanged, 0 errors. A resume then
 found 160 unchanged. Of the stored works, 1,244 say "no human author claimed",
 539 are mixed and 27 are human-written.
 
 Per authorized the rollout on 2026-12-18. `hexagon-feed` (7fb0409, 41e5946)
 is fast-forwarded into `main` and pushed. The local migration is applied, and a
-local first fetch stored 1,604 works with the checkpoint set. **Production is
-blocked:** Docker's `/ssh-agent` socket refuses connections, so SSH to the host
-(and to GitHub) fails with `publickey`. There is no constrained bridge for this
-site. Production migration, deploy, first fetch and cron are not done; see
-"Remaining production steps" below. Ownership released for every file below.
+local first fetch stored 1,604 works with the checkpoint set. Docker's
+`/ssh-agent` socket refused connections, and the site has no constrained
+deployment bridge. The host supervisor subsequently completed the production
+rollout documented above. Ownership released for every file below.
 Files: `src/hexagon_feed.py`, `src/fetch_hexagon.py`, `src/hexagon_views.py`,
 `src/templates/hexagon.html`, `src/app.py`, `src/templates/base.html`,
 `src/static/pages.css`, `database/migrate_hexagon_works.sql`,
@@ -137,9 +176,9 @@ checkpoint held, exit 0. `/hexagon` renders 20 cards with a next-page link.
 Four Hexagon IDs equal stored arXiv base IDs, and those `papers` rows stayed
 untouched (82,505 papers before and after). 21 works declare an arXiv twin.
 
-Remaining production steps (authorized): see
-`docs/HEXAGON_SUPERVISOR_ROLLOUT.md`. They need the host SSH agent. The deploy
-also ships `4a63699` (author-name cleaning at ingestion); its
+Production rollout completed by the host supervisor using
+`docs/HEXAGON_SUPERVISOR_ROLLOUT.md`. The deploy also ships `4a63699`
+(author-name cleaning at ingestion); its
 `clean_author_names.py --apply` still awaits Per.
 
 ## Completed — production DOI corrections, 2026-12-16
@@ -164,12 +203,13 @@ No admin actions, reassignments, runtime edits or deployment.
 Evidence, decisions and read-backs in /home/dev/.codex/review-evidence/arxiv-doi-20261216/.
 See plan.json, receipts/, after/, pending.json and DOI-review-2026-12-16.csv.
 
-## Committed (not deployed) — TeX residue in author names, 2026-12-10
+## Deployed ingestion fix — TeX residue in author names, 2026-12-10 and 12-20
 
 arXiv lists 2612.15027's author as `Paul M{ü}cksch`. `utils.clean_author_name` (decodes TeX accents/letters,
 drops braces) now runs at ingestion (4a63699, pushed); 204 tests pass. Stored names need
 `src/clean_author_names.py` (dry run; `--apply` renames or merges). Local DB was unreachable from Docker, so
-the dry run is untested on data. Production: deploy code, then dry run, then `--apply` — awaiting Per's go.
+the dry run is untested on data. The ingestion fix was deployed on December 20.
+The stored-author dry run and `--apply` remain pending; bulk cleanup awaits Per's go.
 
 ## Restored — production CSS and JavaScript, 2026-12-01
 
