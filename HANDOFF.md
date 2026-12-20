@@ -1,14 +1,40 @@
 # Handoff
 
-## Active — approved stored-author cleanup, 2026-12-20
+## Completed — stored-author cleanup and ingestion safeguards, 2026-12-20
 
-Per authorized cleanup of the 24 previewed records. The host supervisor owns
-`src/utils.py`, `tests/test_author_names.py`, this handoff and the scoped
-production correction until verification. Three metadata exceptions are
-verified from the title pages of arXiv:1705.01744v2, arXiv:1810.05324v2 and
-arXiv:2610.02806v1. The source correction prevents recurrence on re-fetch.
-The host registry exposes no Serena `initial_instructions` tool, so the
-project guide and focused source review are being used for this change.
+Per authorized cleanup of the 24 previewed records. The host supervisor
+verified three ambiguous records against their papers' title pages:
+
+- `Â\' Sopena` is a duplicate credit for Eric Sopena; the paper has three
+  authors. [arXiv:1705.01744v2](https://arxiv.org/pdf/1705.01744v2).
+- `J\''{u}rgen Kritschgau` is Jürgen Kritschgau.
+  [arXiv:1810.05324v2](https://arxiv.org/html/1810.05324v2).
+- `Octavio A. Agust\'ın Aquino` is Octavio A. Agustín-Aquino.
+  [arXiv:2610.02806v1](https://arxiv.org/html/2610.02806v1).
+
+The verified exact metadata corrections in `src/utils.py` (commit `285042b`)
+are deployed, with regression cases in `tests/test_author_names.py`. The
+260-test suite passed (four opt-in skips), both production Pythons compiled the
+candidate, and the deployed source hash matched the clean checkout. Only the
+updated utility module was uploaded and Passenger was restarted.
+
+Backup: `/home/symmetricf/domains/arxiv.symmetricfunctions.com/backups/pre-author-cleanup-20261220T123949Z`.
+The protected database dump passed gzip integrity and the old utility module
+is retained. `author-cleanup-receipt.txt` records the transaction.
+
+The audited transaction used the existing cleanup functions and committed
+all 24 changes (three renames, 21 merges). Each target's paper-link and follower
+sets were verified before commit. The paper count stayed 86,727; the author
+count changed from 49,634 to 49,613, and paper-author links from 195,048 to
+195,047 because the verified duplicate Sopena credit was consolidated. All
+follower subscriptions were preserved. A fresh dry run found zero candidates.
+The live API returned the exact verified author lists for all three reviewed
+papers. The homepage, Hexagon page and API status all returned HTTP 200.
+
+The host registry exposes no Serena `initial_instructions` tool, so the project
+guide and focused source review were used. Ownership of `src/utils.py`,
+`tests/test_author_names.py`, this handoff and the production correction is
+released.
 
 ## Deployed — Hexagon math.CO feed, 2026-12-20
 
@@ -26,7 +52,7 @@ https://arxiv.symmetricfunctions.com/hexagon.
   matching static `.htaccess` retained. All requirements were already installed;
   Passenger restarted, 2,647 SymCat labels refreshed, and nine deployed runtime
   files matched their local SHA-256 hashes. Author-name cleaning at ingestion
-  (`4a63699`) is live. Bulk stored-author cleanup awaits separate authorization.
+  (`4a63699`) is live. Stored-author cleanup was subsequently completed above.
 - Local unit tests: 259, four opt-in skips; JavaScript syntax check passed.
   Both production Python 3.9 and 3.11 compiled the Hexagon modules. Python 3.9
   dry run found 156 valid works, exit 0.
@@ -189,7 +215,7 @@ untouched (82,505 papers before and after). 21 works declare an arXiv twin.
 Production rollout completed by the host supervisor using
 `docs/HEXAGON_SUPERVISOR_ROLLOUT.md`. The deploy also ships `4a63699`
 (author-name cleaning at ingestion); its
-`clean_author_names.py --apply` still awaits Per.
+stored-author cleanup was subsequently authorized and completed above.
 
 ## Completed — production DOI corrections, 2026-12-16
 
@@ -219,7 +245,8 @@ arXiv lists 2612.15027's author as `Paul M{ü}cksch`. `utils.clean_author_name` 
 drops braces) now runs at ingestion (4a63699, pushed); 204 tests pass. Stored names need
 `src/clean_author_names.py` (dry run; `--apply` renames or merges). Local DB was unreachable from Docker, so
 the dry run is untested on data. The ingestion fix was deployed on December 20.
-The stored-author dry run and `--apply` remain pending; bulk cleanup awaits Per's go.
+The stored-author dry run and reviewed transactional cleanup completed on
+December 20, as recorded above.
 
 ## Restored — production CSS and JavaScript, 2026-12-01
 
