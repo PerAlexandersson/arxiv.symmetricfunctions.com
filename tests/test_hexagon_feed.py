@@ -1,6 +1,7 @@
 """Fixture-based tests for the Hexagon (hexagonmath.org) math.CO integration."""
 
 from contextlib import redirect_stdout
+from dataclasses import replace
 from datetime import datetime
 import io
 import json
@@ -818,7 +819,29 @@ class HexagonPageTests(unittest.TestCase):
                         return_value=self.FakeConnection(cursor)):
             page = self.client.get('/hexagon').get_data(as_text=True)
         self.assertIn('href="/hexagon"', page)
+        self.assertIn('arXiv++ &amp; Hexagonmath Combinatorics', page)
+        nav = page.split('class="nav-icons"', 1)[1]
+        self.assertEqual(re.findall(r'<a href="([^"]+)"', nav)[:2], ['/', '/hexagon'])
         self.assertIn('No Hexagon works have been fetched yet.', page)
+
+    def test_keyword_tags_filter_hexagon_and_preserve_pagination(self):
+        cursor = self.FakeCursor(
+            fetchone_values=[{'id': 12, 'phrase': 'bruhat interval'}, {'count': 21}],
+            fetchall_values=[[self.row(page1_works()[0])], [
+                {'work_id': 1, 'phrase': 'bruhat interval', 'score': 8, 'url': None},
+            ]],
+        )
+        with mock.patch('hexagon_views.get_db_connection',
+                        return_value=self.FakeConnection(cursor)):
+            response = self.client.get('/hexagon?keyword=bruhat+interval')
+        self.assertEqual(response.status_code, 200)
+        page = response.get_data(as_text=True)
+        self.assertIn('href="/hexagon?keyword=bruhat+interval" class="kw-tag', page)
+        self.assertIn('/hexagon?keyword=bruhat+interval&amp;page=2', page)
+        self.assertIn('tagged with bruhat interval', page)
+        self.assertIn('arXiv works with this keyword', page)
+        self.assertTrue(any('kw.keyword_id = %s' in q and params == (12,)
+                            for q, params in cursor.queries))
 
 
 @unittest.skipUnless(os.getenv('HEXAGON_TEST_DB_HOST'), 'opt-in temporary-table MariaDB test')
@@ -843,6 +866,13 @@ class HexagonDatabaseTests(unittest.TestCase):
             for statement in statements:
                 cur.execute(statement.replace('CREATE TABLE IF NOT EXISTS',
                                               'CREATE TEMPORARY TABLE', 1))
+            cur.execute('CREATE TEMPORARY TABLE keywords (id INT PRIMARY KEY, phrase VARCHAR(255), active INT)')
+            cur.execute('CREATE TEMPORARY TABLE keyword_aliases (alias VARCHAR(255), keyword_id INT)')
+            cur.execute('CREATE TEMPORARY TABLE hexagon_work_keywords (work_id INT, keyword_id INT, PRIMARY KEY (work_id, keyword_id))')
+            cur.execute('CREATE TEMPORARY TABLE paper_keywords (paper_id INT, keyword_id INT, PRIMARY KEY (paper_id, keyword_id))')
+            cur.execute("INSERT INTO keywords VALUES (11,'bruhat interval',1),(12,'root system',1),(13,'bound',0)")
+            cur.execute("INSERT INTO keyword_aliases VALUES ('dominant coweight',12)")
+            cur.execute('INSERT INTO paper_keywords VALUES (1,13)')
         self.conn.commit()
 
         conn = self.conn
@@ -918,6 +948,18 @@ class HexagonDatabaseTests(unittest.TestCase):
             counts = fetch_hexagon.store_works(self.conn, [work])
         self.assertEqual(counts['errors'], 0)
         self.assertEqual(counts['inserted'], 1)
+
+    def test_keyword_tags_match_abstract_aliases_and_follow_stored_version(self):
+        work = page1_works()[0]
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(fetch_hexagon.store_works(self.conn, [work])['inserted'], 1)
+        self.assertEqual(self.query('SELECT keyword_id FROM hexagon_work_keywords ORDER BY keyword_id'), ((11,), (12,)))
+        newer = replace(work, version=2, title='New title', abstract='No matching phrases.')
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(fetch_hexagon.store_works(self.conn, [newer])['updated'], 1)
+            self.assertEqual(fetch_hexagon.store_works(self.conn, [work])['kept-newer'], 1)
+        self.assertEqual(self.query('SELECT keyword_id FROM hexagon_work_keywords'), ())
+        self.assertEqual(self.query('SELECT paper_id, keyword_id FROM paper_keywords'), ((1, 13),))
 
 
 if __name__ == '__main__':

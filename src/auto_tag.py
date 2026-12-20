@@ -10,6 +10,7 @@ Usage:
     python3 auto_tag.py --days 30          # last 30 days
     python3 auto_tag.py --since 2025-01-01 # since a specific date
     python3 auto_tag.py --all              # all papers (slow)
+    python3 auto_tag.py --hexagon --all    # all stored Hexagon works
 """
 
 import argparse
@@ -110,6 +111,36 @@ def tag_papers(cursor, papers, phrase_to_id, max_ngram):
     return len(rows_to_insert)
 
 
+def tag_hexagon_works(cursor, work_ids, phrase_to_id, max_ngram):
+    """Reapply tags to current stored Hexagon text, locking the selected works."""
+    if not work_ids:
+        return 0
+    placeholders = ','.join(['%s'] * len(work_ids))
+    cursor.execute(f"""
+        SELECT id, title, abstract FROM hexagon_works
+        WHERE id IN ({placeholders}) ORDER BY id FOR UPDATE
+    """, work_ids)
+    works = cursor.fetchall()
+    cursor.execute(
+        f'DELETE FROM hexagon_work_keywords WHERE work_id IN ({placeholders})', work_ids
+    )
+    rows = []
+    for work in works:
+        if isinstance(work, dict):
+            work_id, title, abstract = work['id'], work['title'], work['abstract']
+        else:
+            work_id, title, abstract = work
+        text = (title or '') + ' ' + (abstract or '')
+        rows.extend((work_id, kid) for kid in
+                    extract_matching_keyword_ids(text, phrase_to_id, max_ngram))
+    if rows:
+        cursor.executemany(
+            'INSERT IGNORE INTO hexagon_work_keywords (work_id, keyword_id) VALUES (%s, %s)',
+            rows,
+        )
+    return len(rows)
+
+
 def main():
     parser = argparse.ArgumentParser(
         description='Tag papers with curated keywords.'
@@ -125,6 +156,8 @@ def main():
                         help='Max n-gram length to match (default: 4)')
     parser.add_argument('--batch', type=int, default=1000,
                         help='Papers per DB commit batch (default: 1000)')
+    parser.add_argument('--hexagon', action='store_true',
+                        help='Tag stored Hexagon works using the same keywords and aliases')
     args = parser.parse_args()
 
     conn = pymysql.connect(**DB_CONFIG)
@@ -139,24 +172,28 @@ def main():
     max_ngram = max(len(p.split()) for p in phrase_to_id)
     print(f"  Max keyword length: {max_ngram} words")
 
-    # Build date filter
+    # Build date filter using the appropriate source's publication date.
+    table, date_column, columns = ('hexagon_works', 'version_published_at', 'id') \
+        if args.hexagon else ('papers', 'published_date', 'id, title, abstract')
+    select = f'SELECT {columns} FROM {table}'
+    source = 'Hexagon works' if args.hexagon else 'papers'
     if args.all:
-        cursor.execute("SELECT id, title, abstract FROM papers ORDER BY published_date")
-        date_desc = "all papers"
+        cursor.execute(f'{select} ORDER BY {date_column}')
+        date_desc = f'all {source}'
     elif args.since:
         since_date = args.since
         cursor.execute(
-            "SELECT id, title, abstract FROM papers WHERE published_date >= %s ORDER BY published_date",
+            f'{select} WHERE {date_column} >= %s ORDER BY {date_column}',
             (since_date,)
         )
-        date_desc = f"papers since {since_date}"
+        date_desc = f'{source} since {since_date}'
     else:
         since_date = (date.today() - timedelta(days=args.days)).isoformat()
         cursor.execute(
-            "SELECT id, title, abstract FROM papers WHERE published_date >= %s ORDER BY published_date",
+            f'{select} WHERE {date_column} >= %s ORDER BY {date_column}',
             (since_date,)
         )
-        date_desc = f"papers from last {args.days} days (since {since_date})"
+        date_desc = f'{source} from last {args.days} days (since {since_date})'
 
     papers = cursor.fetchall()
     total = len(papers)
@@ -165,15 +202,19 @@ def main():
     total_tags = 0
     for i in range(0, total, args.batch):
         batch = papers[i:i + args.batch]
-        tags = tag_papers(cursor, batch, phrase_to_id, max_ngram)
+        if args.hexagon:
+            tags = tag_hexagon_works(cursor, [row[0] for row in batch], phrase_to_id, max_ngram)
+        else:
+            tags = tag_papers(cursor, batch, phrase_to_id, max_ngram)
         conn.commit()
         total_tags += tags
-        print(f"  {min(i + args.batch, total):,} / {total:,} papers — {total_tags:,} tags so far")
+        print(f"  {min(i + args.batch, total):,} / {total:,} {source} — {total_tags:,} tags so far")
 
     cursor.close()
     conn.close()
-    _mark_index_cache_dirty_after_tagging(total)
-    print(f"Done. {total_tags:,} keyword tags applied to {total:,} papers.")
+    if not args.hexagon:
+        _mark_index_cache_dirty_after_tagging(total)
+    print(f"Done. {total_tags:,} keyword tags applied to {total:,} {source}.")
 
 
 if __name__ == '__main__':

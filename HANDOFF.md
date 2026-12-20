@@ -1,5 +1,17 @@
 # Handoff
 
+## Active — Hexagonmath navigation and keyword tags, 2026-12-20
+
+Per requested moving the Hexagon icon beside Home, mentioning Hexagonmath in
+the title, and enabling the curated keyword tags for Hexagon abstracts. The
+host supervisor owns the scoped changes. The Hexagon work-keyword junction is
+separate from arXiv and uses the existing active keyword and alias matcher;
+fetch, retag, merge and keyword filtering are integrated. Local verification:
+262 tests (five opt-in skips), all 57 Hexagon tests with Docker MariaDB,
+JavaScript syntax. A local additive migration and `auto_tag.py --hexagon --all`
+backfilled 6,002 tags across 1,650 of 1,810 stored works, while the arXiv tag
+count stayed 264,560. Production migration, backfill, and deployment pending.
+
 ## Completed — stored-author cleanup and ingestion safeguards, 2026-12-20
 
 Per authorized cleanup of the 24 previewed records. The host supervisor

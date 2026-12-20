@@ -17,7 +17,7 @@
      aria-live="polite" style="display:none"></div>
 
 <p class="admin-note">
-  Re-applies all active keywords to papers in the selected date range.
+  Re-applies all active keywords to arXiv papers and Hexagon works in the selected date range.
   Use this after adding or editing keywords to keep tags up to date.
   Tagging all papers may take a minute or two.
 </p>
@@ -48,6 +48,8 @@
     Done. Tagged <strong>{{ result.papers }}</strong> paper{{ 's' if result.papers != 1 }}
     ({{ result.from }} → {{ result.to }}) —
     <strong>{{ result.tags }}</strong> keyword tag{{ 's' if result.tags != 1 }} applied.
+    Tagged <strong>{{ result.hexagon_works }}</strong> Hexagon works with
+    <strong>{{ result.hexagon_tags }}</strong> keyword tags.
   {% endif %}
   </span>
 </div>
@@ -62,5 +64,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{{ url_for('static', filename='admin-retag.js') }}?v=2"></script>
+<script src="{{ url_for('static', filename='admin-retag.js') }}?v=3"></script>
 {% endblock %}

@@ -81,6 +81,14 @@ def _mark_index_cache_dirty():
         logger.warning("Could not mark index cache dirty: %s", e)
 
 
+def _merge_hexagon_keyword_links(cursor, source_id, target_id):
+    """Keep Hexagon tags when their keyword is absorbed into another keyword."""
+    cursor.execute("""
+        INSERT IGNORE INTO hexagon_work_keywords (work_id, keyword_id)
+        SELECT work_id, %s FROM hexagon_work_keywords WHERE keyword_id = %s
+    """, (target_id, source_id))
+
+
 def _cron_log_path():
     """Return the configured cron log path used by cron_update.sh."""
     explicit = os.environ.get('ARXIV_CRON_LOG')
@@ -620,6 +628,7 @@ def mark_candidate():
                     SELECT paper_id, %s FROM paper_keywords WHERE keyword_id = %s
                 """, (canonical_id, existing_kw_id))
                 cursor.execute("DELETE FROM paper_keywords WHERE keyword_id = %s", (existing_kw_id,))
+                _merge_hexagon_keyword_links(cursor, existing_kw_id, canonical_id)
                 cursor.execute("""
                     INSERT IGNORE INTO keyword_aliases (keyword_id, alias)
                     SELECT %s, alias FROM keyword_aliases WHERE keyword_id = %s
@@ -770,6 +779,7 @@ def add_alias(kid):
                 SELECT paper_id, %s FROM paper_keywords WHERE keyword_id = %s
             """, (kid, dup_id))
             cursor.execute("DELETE FROM paper_keywords WHERE keyword_id = %s", (dup_id,))
+            _merge_hexagon_keyword_links(cursor, dup_id, kid)
             cursor.execute("""
                 INSERT IGNORE INTO keyword_aliases (keyword_id, alias)
                 SELECT %s, alias FROM keyword_aliases WHERE keyword_id = %s
@@ -828,6 +838,7 @@ def merge_keyword(kid):
         SELECT paper_id, %s FROM paper_keywords WHERE keyword_id = %s
     """, (dst_id, kid))
     cursor.execute("DELETE FROM paper_keywords WHERE keyword_id = %s", (kid,))
+    _merge_hexagon_keyword_links(cursor, kid, dst_id)
     # Merge sub-aliases similarly
     cursor.execute("""
         INSERT IGNORE INTO keyword_aliases (keyword_id, alias)
@@ -920,10 +931,23 @@ def retag_keyword(kid):
         cursor.executemany(
             "INSERT IGNORE INTO paper_keywords (paper_id, keyword_id) VALUES (%s, %s)", rows
         )
+    cursor.execute('SELECT id, title, abstract FROM hexagon_works ORDER BY id FOR UPDATE')
+    hexagon_works = cursor.fetchall()
+    cursor.execute('DELETE FROM hexagon_work_keywords WHERE keyword_id = %s', (kid,))
+    hexagon_rows = []
+    for work in hexagon_works:
+        text = (work['title'] or '') + ' ' + (work['abstract'] or '')
+        if extract_matching_keyword_ids(text, phrase_to_id, max_ngram):
+            hexagon_rows.append((work['id'], kid))
+    if hexagon_rows:
+        cursor.executemany(
+            'INSERT IGNORE INTO hexagon_work_keywords (work_id, keyword_id) VALUES (%s, %s)',
+            hexagon_rows,
+        )
     conn.commit()
     _mark_index_cache_dirty()
     cursor.close()
-    return jsonify({'ok': True, 'count': len(rows)})
+    return jsonify({'ok': True, 'count': len(rows), 'hexagon_count': len(hexagon_rows)})
 
 
 # ── Retag ─────────────────────────────────────────────────────────────────────
@@ -1013,7 +1037,7 @@ def delete_user(uid):
 @admin.route('/retag', methods=['GET', 'POST'])
 @login_required
 def retag():
-    from auto_tag import load_keywords, tag_papers
+    from auto_tag import load_keywords, tag_papers, tag_hexagon_works
 
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -1044,9 +1068,17 @@ def retag():
             )
             papers = [(r['id'], r['title'], r['abstract']) for r in cursor.fetchall()]
             n_tags = tag_papers(cursor, papers, phrase_to_id, max_ngram)
+            cursor.execute("""
+                SELECT id FROM hexagon_works WHERE version_published_at >= %s
+                    AND version_published_at < DATE_ADD(%s, INTERVAL 1 DAY)
+                ORDER BY id
+            """, (from_date, to_date))
+            work_ids = [r['id'] for r in cursor.fetchall()]
+            hexagon_tags = tag_hexagon_works(cursor, work_ids, phrase_to_id, max_ngram)
             conn.commit()
             _mark_index_cache_dirty()
             result = {'papers': len(papers), 'tags': n_tags,
+                      'hexagon_works': len(work_ids), 'hexagon_tags': hexagon_tags,
                       'from': from_date, 'to': to_date}
             if _wants_json_response():
                 cursor.close()

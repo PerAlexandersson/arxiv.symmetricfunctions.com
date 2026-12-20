@@ -5,7 +5,8 @@ fetch_hexagon.py - Fetch Hexagon (hexagonmath.org) math.CO works.
 Hexagon works are stored in their own ``hexagon_works`` table and never in
 ``papers``: Hexagon identifiers look like arXiv identifiers but name
 different works, so sharing a table would let one overwrite the other.
-Apply ``database/migrate_hexagon_works.sql`` before the first real run.
+Apply ``database/migrate_hexagon_works.sql`` and
+``database/migrate_hexagon_keywords.sql`` before the first real run.
 
 Checkpoint: ``hexagon_fetch_state.complete_through`` records how far back
 the listing is known to be complete.  Only a complete JSON-API walk that
@@ -71,7 +72,8 @@ EXIT_OK = 0
 EXIT_FATAL = 1
 EXIT_DEGRADED = 2
 MISSING_TABLE_HINT = (
-    'Hexagon tables are missing; apply database/migrate_hexagon_works.sql'
+    'Hexagon tables are missing; apply database/migrate_hexagon_works.sql '
+    'and database/migrate_hexagon_keywords.sql'
 )
 
 
@@ -205,10 +207,14 @@ def store_works(conn, works: Iterable[HexagonWork]) -> dict:
               'failed': []}
     cursor = conn.cursor()
     try:
+        from auto_tag import load_keywords, tag_hexagon_works
+        phrase_to_id = load_keywords(cursor)
+        max_ngram = max((len(p.split()) for p in phrase_to_id), default=0)
         for work in works:
             cursor.execute('SAVEPOINT hexagon_one_work')
             try:
-                action, _ = upsert_work(cursor, work)
+                action, row_id = upsert_work(cursor, work)
+                tag_hexagon_works(cursor, [row_id], phrase_to_id, max_ngram)
                 cursor.execute('RELEASE SAVEPOINT hexagon_one_work')
                 counts[action] += 1
                 if action in ('inserted', 'updated'):

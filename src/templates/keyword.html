@@ -16,7 +16,8 @@
 </h2>
 
 <div class="stats">
-  {{ total }} paper{% if total != 1 %}s{% endif %} tagged with this keyword
+  {{ total }} arXiv paper{% if total != 1 %}s{% endif %} tagged with this keyword ·
+  <a href="{{ url_for('hexagon.hexagon_list', keyword=keyword.phrase) }}">Hexagon works with this keyword</a>
   {{ watch_button('keyword', keyword.id, watching) }}
 </div>
 

@@ -16,6 +16,7 @@ DROP TABLE IF EXISTS user_categories;
 DROP TABLE IF EXISTS users;
 DROP TABLE IF EXISTS doi_review_events;
 DROP TABLE IF EXISTS doi_candidates;
+DROP TABLE IF EXISTS hexagon_work_keywords;
 DROP TABLE IF EXISTS paper_keywords;
 DROP TABLE IF EXISTS keyword_aliases;
 DROP TABLE IF EXISTS paper_authors;
@@ -448,4 +449,14 @@ CREATE TABLE hexagon_fetch_state (
     last_run_at DATETIME NULL DEFAULT NULL,       -- UTC
     last_run_status VARCHAR(255) DEFAULT NULL,
     PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Automatic tags for Hexagon works use the same curated keyword catalogue.
+CREATE TABLE hexagon_work_keywords (
+    work_id INT NOT NULL,
+    keyword_id INT NOT NULL,
+    PRIMARY KEY (work_id, keyword_id),
+    KEY idx_hexagon_keyword (keyword_id),
+    FOREIGN KEY (work_id) REFERENCES hexagon_works(id) ON DELETE CASCADE,
+    FOREIGN KEY (keyword_id) REFERENCES keywords(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

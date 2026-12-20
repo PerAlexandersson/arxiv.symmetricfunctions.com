@@ -34,7 +34,7 @@ retagForm?.addEventListener('submit', async function(e) {
     const data = await csrfJsonFetch(retagForm.action || window.location.pathname, new FormData(retagForm));
     if (data.ok) {
       setResultBoxState(retagResult, 'ok');
-      if (retagResultText) retagResultText.innerHTML = `Done. Tagged <strong>${data.papers}</strong> paper${data.papers === 1 ? '' : 's'} (${data.from} → ${data.to}) — <strong>${data.tags}</strong> keyword tag${data.tags === 1 ? '' : 's'} applied.`;
+      if (retagResultText) retagResultText.innerHTML = `Done. Tagged <strong>${data.papers}</strong> arXiv papers (${data.from} → ${data.to}) — <strong>${data.tags}</strong> keyword tags applied. Tagged <strong>${data.hexagon_works}</strong> Hexagon works with <strong>${data.hexagon_tags}</strong> keyword tags.`;
     } else {
       setResultBoxState(retagResult, 'err');
       if (retagResultText) retagResultText.textContent = data.error || 'Retag failed.';

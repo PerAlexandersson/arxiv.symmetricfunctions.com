@@ -1,16 +1,14 @@
 """Public listing of Hexagon (hexagonmath.org) math.CO works at /hexagon.
 
 Hexagon works live in ``hexagon_works`` and are rendered separately from
-arXiv papers.  Their identifiers are always shown with the ``hexagon:``
-prefix and every link points to hexagonmath.org, never to this site's
-``/paper/<arxiv_id>`` route.  The one exception is an arXiv ID that the
-Hexagon submitter declared; Hexagon does not verify it, so it is labelled as
-declared and links to arxiv.org, not to a record on this site.
+arXiv papers. Their identifiers have the ``hexagon:`` prefix and source links
+point to hexagonmath.org. Declared arXiv twins link to arxiv.org. Keyword tags
+filter the Hexagon listing using the shared curated keyword catalogue.
 """
 
 import json
 
-from flask import Blueprint, render_template, request
+from flask import Blueprint, abort, render_template, request
 import pymysql
 
 from db import get_db_connection
@@ -71,33 +69,62 @@ def _decorate(row):
 def hexagon_list():
     page = max(1, request.args.get('page', 1, type=int))
     offset = (page - 1) * PER_PAGE
+    phrase = request.args.get('keyword', '').strip()
+    keyword = None
     cursor = get_db_connection().cursor()
     try:
+        where = "WHERE status = 'published'"
+        params = ()
+        if phrase:
+            cursor.execute(
+                'SELECT id, phrase FROM keywords WHERE phrase = %s AND active = 1',
+                (phrase,),
+            )
+            keyword = cursor.fetchone()
+            if not keyword:
+                abort(404)
+            where += (" AND EXISTS (SELECT 1 FROM hexagon_work_keywords kw "
+                      "WHERE kw.work_id = hexagon_works.id AND kw.keyword_id = %s)")
+            params = (keyword['id'],)
         cursor.execute(
-            "SELECT COUNT(*) AS count FROM hexagon_works WHERE status = 'published'"
+            f'SELECT COUNT(*) AS count FROM hexagon_works {where}', params,
         )
         total = cursor.fetchone()['count']
-        cursor.execute("""
+        cursor.execute(f"""
             SELECT id, hexagon_id, version, title, abstract, authors_json,
                    primary_subject, subjects, comments, license, license_name,
                    license_url, doi, arxiv_id, authorship_mode,
                    human_understanding, submitted_at, version_published_at,
                    metadata_source
             FROM hexagon_works
-            WHERE status = 'published'
+            {where}
             ORDER BY version_published_at DESC, id DESC
             LIMIT %s OFFSET %s
-        """, (PER_PAGE, offset))
+        """, (*params, PER_PAGE, offset))
         works = [w for w in (_decorate(r) for r in cursor.fetchall()) if w]
+        if works:
+            work_ids = [w['id'] for w in works]
+            placeholders = ','.join(['%s'] * len(work_ids))
+            cursor.execute(f"""
+                SELECT kw.work_id, k.phrase, k.score, k.url
+                FROM hexagon_work_keywords kw JOIN keywords k ON kw.keyword_id = k.id
+                WHERE kw.work_id IN ({placeholders}) AND k.active = 1
+                ORDER BY kw.work_id, k.score DESC, k.phrase ASC
+            """, work_ids)
+            by_work = {}
+            for row in cursor.fetchall():
+                by_work.setdefault(row['work_id'], []).append(row)
+            for work in works:
+                work['keywords'] = by_work.get(work['id'], [])
     except pymysql.err.ProgrammingError as exc:
         if exc.args and exc.args[0] == 1146:  # migration not applied yet
             return render_template('hexagon.html', unavailable=True, works=[],
                                    page=1, total_pages=0, total=0,
-                                   hexagon_url=HEXAGON_BASE_URL), 503
+                                   hexagon_url=HEXAGON_BASE_URL, keyword=None), 503
         raise
     finally:
         cursor.close()
     total_pages = (total + PER_PAGE - 1) // PER_PAGE
     return render_template('hexagon.html', unavailable=False, works=works,
                            page=page, total_pages=total_pages, total=total,
-                           hexagon_url=HEXAGON_BASE_URL)
+                           hexagon_url=HEXAGON_BASE_URL, keyword=keyword)

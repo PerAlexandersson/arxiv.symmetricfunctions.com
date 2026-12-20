@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% from '_macros.html' import render_pagination with context %}
+{% from '_macros.html' import render_pagination, kw_tag_link with context %}
 
-{% block title %}Hexagon math.CO — arXiv Combinatorics{% endblock %}
+{% block title %}{% if keyword %}{{ keyword.phrase }} — {% endif %}Hexagonmath math.CO — arXiv++ Combinatorics{% endblock %}
 
 {% block content %}
 <h2 class="page-title">
@@ -23,7 +23,11 @@
 {% if unavailable %}
   <p>The Hexagon listing is not available yet.</p>
 {% elif works %}
-  <div class="stats">{{ total }} Hexagon work{% if total != 1 %}s{% endif %}</div>
+  <div class="stats">
+    {{ total }} Hexagon work{% if total != 1 %}s{% endif %}{% if keyword %} tagged with {{ keyword.phrase }} ·
+    <a href="{{ url_for('hexagon.hexagon_list') }}">All Hexagon works</a> ·
+    <a href="{{ url_for('keyword_papers', phrase=keyword.phrase) }}">arXiv works with this keyword</a>{% endif %}
+  </div>
   {% for work in works %}
   <div class="paper paper--hexagon" id="{{ work.source_id | replace(':', '-') }}">
     <div class="paper-authors-row">
@@ -64,6 +68,13 @@
         {% if work.doi %} · <a href="https://doi.org/{{ work.doi }}" target="_blank" rel="noopener">DOI</a>{% endif %}
       </div>
       <div class="paper-abstract">{{ work.abstract }}</div>
+      {% if work.keywords %}
+      <div class="paper-kw-tags paper-kw-tags--list">
+        {% for kw in work.keywords %}
+          {{ kw_tag_link(kw, small=True, watched=(watched_kw_phrases and kw.phrase in watched_kw_phrases), href=url_for('hexagon.hexagon_list', keyword=kw.phrase)) }}
+        {% endfor %}
+      </div>
+      {% endif %}
       {% if work.comments %}<div class="hexagon-meta">Comments: {{ work.comments }}</div>{% endif %}
       {% if work.authorship_label or work.understanding_label %}
       <div class="hexagon-meta">
@@ -82,7 +93,10 @@
     </details>
   </div>
   {% endfor %}
-  {{ render_pagination(page, total_pages, '/hexagon?page=') }}
+  {% set pagination_url = url_for('hexagon.hexagon_list', keyword=keyword.phrase) ~ '&page=' if keyword else url_for('hexagon.hexagon_list') ~ '?page=' %}
+  {{ render_pagination(page, total_pages, pagination_url) }}
+{% elif keyword %}
+  <p>No Hexagon works tagged with {{ keyword.phrase }} yet. <a href="{{ url_for('hexagon.hexagon_list') }}">All Hexagon works</a> · <a href="{{ url_for('keyword_papers', phrase=keyword.phrase) }}">arXiv works with this keyword</a></p>
 {% else %}
   <p>No Hexagon works have been fetched yet.</p>
 {% endif %}

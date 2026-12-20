@@ -121,7 +121,12 @@ separate `hexagon_works` table, shown at `/hexagon`. Hexagon identifiers have
 the same `YYMM.NNNNN` shape as arXiv identifiers but name different works, so
 they never enter `papers` and are always displayed as `hexagon:YYMM.NNNNNvN`.
 Apply `database/migrate_hexagon_works.sql` first (it creates `hexagon_works`
-and `hexagon_fetch_state`).
+and `hexagon_fetch_state`), then `database/migrate_hexagon_keywords.sql` for
+the separate keyword-link table. The fetcher applies the active curated keyword
+catalogue and aliases to the stored titles and abstracts. Existing works can be
+tagged with `python3 auto_tag.py --hexagon --all`. Tag links filter the Hexagon
+listing by keyword; the arXiv keyword pages link to the corresponding Hexagon
+results.
 
 ```bash
 python3 fetch_hexagon.py --recent --days 1 --dry-run   # validate upstream, no DB access
@@ -490,7 +495,7 @@ Password-protected (set `ADMIN_PASSWORD` in `.env`) or auto-granted via `ADMIN_O
 
 - `/admin/candidates` — triage keyword candidates from `keywords.csv` (mark as *useful*, *math*, or *ignore*)
 - `/admin/keywords` — list/edit/delete curated keywords; inline-edit phrase, URL, score; manage aliases (synonyms); merge two keywords; paper count per keyword
-- `/admin/retag` — re-tag papers by date range directly from the browser
+- `/admin/retag` — re-tag arXiv papers and Hexagon works by date range directly from the browser
 - `/admin/dois` — review DOI candidates found by Crossref lookup (approve/reject)
 - `/admin/fetch` — trigger paper fetch from the browser
 - `/admin/users` — view registered users

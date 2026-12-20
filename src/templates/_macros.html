@@ -24,12 +24,13 @@
 {% endmacro %}
 
 
-{% macro kw_tag_link(kw, small=False, watched=False) %}
+{% macro kw_tag_link(kw, small=False, watched=False, href=None) %}
 {% set cls = 'kw-tag' + (' kw-tag--small' if small else '') + (' kw-tag--watched' if watched else '') %}
+{% set tag_href = href if href else '/keyword/' ~ (kw.phrase | replace(' ', '%20')) %}
 {% if kw.url %}
 {% set sf_info = kw.url | sf_label %}
 <span class="{{ cls }} kw-tag--has-info">
-  <a href="/keyword/{{ kw.phrase | replace(' ', '%20') }}" class="kw-tag__link">{{ kw.phrase }}</a>
+  <a href="{{ tag_href }}" class="kw-tag__link">{{ kw.phrase }}</a>
   <a href="{{ kw.url | sf_url }}"
      target="_blank"
      rel="noopener"
@@ -44,7 +45,7 @@
   </a>
 </span>
 {% else %}
-<a href="/keyword/{{ kw.phrase | replace(' ', '%20') }}" class="{{ cls }}">{{ kw.phrase }}</a>
+<a href="{{ tag_href }}" class="{{ cls }}">{{ kw.phrase }}</a>
 {% endif %}
 {% endmacro %}
 
