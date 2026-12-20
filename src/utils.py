@@ -45,6 +45,15 @@ _TEX_LETTER_RE = re.compile(
     r"\\(" + "|".join(sorted(_TEX_LETTERS, key=len, reverse=True)) + r")(?![A-Za-z])\s*(?:\{\})?"
 )
 
+# Verified corrections for malformed arXiv author metadata. The title pages
+# identify these authors, and the canonical names already exist in our database.
+_ARXIV_AUTHOR_NAME_CORRECTIONS = {
+    r"Â\' Sopena": 'Eric Sopena',  # 1705.01744v2, duplicate fourth author
+    r"J\''{u}rgen Kritschgau": 'Jürgen Kritschgau',  # 1810.05324v2
+    r"Octavio A. Agust\'ın Aquino": 'Octavio A. Agustín-Aquino',  # 2610.02806v1
+    r"Octavio A. Agust\'{\i}n Aquino": 'Octavio A. Agustín-Aquino',
+}
+
 
 def clean_author_name(name):
     """Turn a TeX-flavoured arXiv author name into plain Unicode text.
@@ -57,6 +66,7 @@ def clean_author_name(name):
     if not name:
         return ''
     text = str(name)
+    text = _ARXIV_AUTHOR_NAME_CORRECTIONS.get(text, text)
 
     def accent(match):
         base = (match.group('braced') or match.group('bare')).strip()

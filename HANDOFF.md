@@ -1,5 +1,15 @@
 # Handoff
 
+## Active — approved stored-author cleanup, 2026-12-20
+
+Per authorized cleanup of the 24 previewed records. The host supervisor owns
+`src/utils.py`, `tests/test_author_names.py`, this handoff and the scoped
+production correction until verification. Three metadata exceptions are
+verified from the title pages of arXiv:1705.01744v2, arXiv:1810.05324v2 and
+arXiv:2610.02806v1. The source correction prevents recurrence on re-fetch.
+The host registry exposes no Serena `initial_instructions` tool, so the
+project guide and focused source review are being used for this change.
+
 ## Deployed — Hexagon math.CO feed, 2026-12-20
 
 The host supervisor completed the rollout authorized on December 18, deploying

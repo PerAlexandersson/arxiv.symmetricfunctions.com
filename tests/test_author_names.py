@@ -38,6 +38,18 @@ class CleanAuthorNameTests(unittest.TestCase):
         self.assertEqual(clean_author_name('\\L{}ukasz'), 'Łukasz')
         self.assertEqual(clean_author_name('\\AA{}str\\"om'), 'Åström')
 
+    def test_verified_arxiv_metadata_corrections(self):
+        cases = {
+            r"Â\' Sopena": 'Eric Sopena',
+            r"J\''{u}rgen Kritschgau": 'Jürgen Kritschgau',
+            r"Octavio A. Agust\'ın Aquino": 'Octavio A. Agustín-Aquino',
+            r"Octavio A. Agust\'{\i}n Aquino": 'Octavio A. Agustín-Aquino',
+        }
+        for raw, want in cases.items():
+            with self.subTest(raw=raw):
+                self.assertEqual(clean_author_name(raw), want)
+                self.assertEqual(clean_author_name(want), want)
+
     def test_plain_names_unchanged(self):
         for name in ('Per Alexandersson', 'Jean-Yves Thibon', "O'Neill", 'Ana Ruiz'):
             with self.subTest(name=name):
