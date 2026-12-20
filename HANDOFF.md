@@ -1,16 +1,39 @@
 # Handoff
 
-## Active — Hexagonmath navigation and keyword tags, 2026-12-20
+## Deployed — Hexagonmath navigation and keyword tags, 2026-12-20
 
 Per requested moving the Hexagon icon beside Home, mentioning Hexagonmath in
-the title, and enabling the curated keyword tags for Hexagon abstracts. The
-host supervisor owns the scoped changes. The Hexagon work-keyword junction is
-separate from arXiv and uses the existing active keyword and alias matcher;
-fetch, retag, merge and keyword filtering are integrated. Local verification:
-262 tests (five opt-in skips), all 57 Hexagon tests with Docker MariaDB,
-JavaScript syntax. A local additive migration and `auto_tag.py --hexagon --all`
-backfilled 6,002 tags across 1,650 of 1,810 stored works, while the arXiv tag
-count stayed 264,560. Production migration, backfill, and deployment pending.
+the title, and enabling curated keyword tags for Hexagon abstracts. The host
+supervisor deployed `0fcb44b` and mobile wrapping fix `15be5bd`. The title
+now includes both sources, and the second navigation icon opens Hexagonmath.
+`hexagon_work_keywords` uses the existing active keyword and alias matcher;
+fetch, retag, and keyword merges maintain the separate junction. The Hexagon
+tag links filter its listing, preserve filters through pagination, and provide
+cross-links to the corresponding arXiv keyword pages.
+
+- Local checks: 262 tests (five opt-in skips), all 57 Hexagon tests with Docker
+  MariaDB, JavaScript syntax, and the local additive migration and backfill.
+  The local backfill matched 6,002 tags to 1,650 of 1,810 Hexagon works without
+  changing the 264,560 arXiv tags.
+- Production backup (verified tar and gzip):
+  `/home/symmetricf/domains/arxiv.symmetricfunctions.com/backups/pre-hexagon-keywords-20261220T125805Z`.
+  Includes database, original runtime files and the mobile stylesheet backup.
+  The new additive migration created `hexagon_work_keywords`; the Python 3.9
+  backfill applied 6,393 tags to 1,680 of 1,817 works. All 86,727 arXiv papers
+  and 298,176 arXiv keyword links were preserved. Changed Python files compiled
+  under production Python 3.9 and 3.11.
+- A real production resume under Python 3.9 inserted 11 works, updated two,
+  left 154 unchanged and had zero errors. All 50 RSS works were covered.
+  Final checkpoint 2026-12-20 12:53:33 UTC (`complete`), 1,828 stored works,
+  6,416 keyword tags on 1,691 works, and 640 distinct active tag IDs. ArXiv
+  paper and tag totals still match.
+- Chrome verified the title, icon order, opening an abstract, following its
+  keyword tag, 20 matching cards, filtered pagination, and the arXiv keyword
+  cross-link. The mobile fix wraps Hexagon metadata, verified at a 390px dark
+  viewport with no horizontal overflow. Live `pages.css?v=5` matched the source.
+
+The production cron remains the installed daily resume and weekly full fetch.
+All scoped code and deployment work is complete; ownership released.
 
 ## Completed — stored-author cleanup and ingestion safeguards, 2026-12-20
 
