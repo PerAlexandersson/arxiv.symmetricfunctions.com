@@ -2,8 +2,10 @@
 
 Hexagon works live in ``hexagon_works`` and are rendered separately from
 arXiv papers.  Their identifiers are always shown with the ``hexagon:``
-prefix and every link points to hexagonmath.org, never to arXiv or to this
-site's ``/paper/<arxiv_id>`` route.
+prefix and every link points to hexagonmath.org, never to this site's
+``/paper/<arxiv_id>`` route.  The one exception is an arXiv ID that the
+Hexagon submitter declared; Hexagon does not verify it, so it is labelled as
+declared and links to arxiv.org, not to a record on this site.
 """
 
 import json
@@ -23,6 +25,11 @@ AUTHORSHIP_LABELS = {
     'human': 'Human-written text',
     'mixed': 'A mix of human-written and AI-generated text',
     'no-human-author-claimed': 'No human author claimed',
+}
+# Short, always-visible marker for works that do not claim fully human text.
+DECLARATION_MARKERS = {
+    'mixed': 'human + AI text',
+    'no-human-author-claimed': 'no human author claimed',
 }
 UNDERSTANDING_LABELS = {
     'all': 'all parts',
@@ -53,22 +60,11 @@ def _decorate(row):
         subjects=(row.get('subjects') or '').split(),
         arxiv_twin=arxiv_base,
         authorship_label=AUTHORSHIP_LABELS.get(mode, mode) if mode else None,
+        declaration_marker=DECLARATION_MARKERS.get(mode),
         understanding_label=(
             UNDERSTANDING_LABELS.get(understanding, understanding) if understanding else None
         ),
     )
-
-
-def _local_arxiv_ids(cursor, base_ids):
-    """Which declared arXiv twins already have a record on this site."""
-    if not base_ids:
-        return set()
-    placeholders = ','.join(['%s'] * len(base_ids))
-    cursor.execute(
-        f'SELECT arxiv_base_id FROM papers WHERE arxiv_base_id IN ({placeholders})',
-        tuple(sorted(base_ids)),
-    )
-    return {row['arxiv_base_id'] for row in cursor.fetchall()}
 
 
 @hexagon_bp.route('/hexagon')
@@ -93,7 +89,6 @@ def hexagon_list():
             LIMIT %s OFFSET %s
         """, (PER_PAGE, offset))
         works = [w for w in (_decorate(r) for r in cursor.fetchall()) if w]
-        local = _local_arxiv_ids(cursor, {w['arxiv_twin'] for w in works if w['arxiv_twin']})
     except pymysql.err.ProgrammingError as exc:
         if exc.args and exc.args[0] == 1146:  # migration not applied yet
             return render_template('hexagon.html', unavailable=True, works=[],
@@ -102,8 +97,6 @@ def hexagon_list():
         raise
     finally:
         cursor.close()
-    for work in works:
-        work['arxiv_twin_local'] = work['arxiv_twin'] in local
     total_pages = (total + PER_PAGE - 1) // PER_PAGE
     return render_template('hexagon.html', unavailable=False, works=works,
                            page=page, total_pages=total_pages, total=total,

@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 import html
+import math
 import re
 import time
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
@@ -57,6 +58,13 @@ MAX_TITLE = 2000
 MAX_ABSTRACT = 16000
 MAX_COMMENTS = 8000
 MAX_AUTHORS = 300
+MAX_AUTHOR_NAME = 200
+# authors_json is TEXT (65,535 bytes); keep the JSON under 16,000 characters
+# so even four-byte characters fit.  Each author adds about 60 characters of
+# JSON keys besides the name and ORCID.
+MAX_AUTHORS_JSON_CHARS = 16000
+AUTHOR_JSON_OVERHEAD = 60
+MAX_VERSION = 9999   # identifiers carry at most four version digits
 MAX_SUBJECT = 20
 MAX_SHORT = 40       # authorship_mode, human_understanding
 MAX_LICENSE = 64
@@ -236,7 +244,7 @@ def _clean_doi(value) -> Optional[str]:
 def _clean_author(raw) -> Optional[HexagonAuthor]:
     if not isinstance(raw, dict):
         return None
-    name = _clean_text(raw.get('name'))
+    name = _cap(_clean_text(raw.get('name')), MAX_AUTHOR_NAME)
     if not name:
         return None
     orcid = raw.get('orcid')
@@ -246,13 +254,26 @@ def _clean_author(raw) -> Optional[HexagonAuthor]:
     return HexagonAuthor(name=name, orcid=orcid, kind=kind)
 
 
+def _bounded_authors(authors) -> List[HexagonAuthor]:
+    """Keep authors in order while the stored JSON stays within its column."""
+    kept, budget = [], MAX_AUTHORS_JSON_CHARS
+    for author in authors:
+        cost = len(author.name) + len(author.orcid or '') + AUTHOR_JSON_OVERHEAD
+        if len(kept) >= MAX_AUTHORS or cost > budget:
+            break
+        kept.append(author)
+        budget -= cost
+    return kept
+
+
 def parse_api_work(raw) -> HexagonWork:
     """Validate one item from ``/api/v1/works``."""
     if not isinstance(raw, dict):
         raise HexagonRecordError('Hexagon work is not a JSON object')
     identifier, embedded_version = parse_identifier(raw.get('identifier'))
     version = raw.get('versionNumber')
-    if isinstance(version, bool) or not isinstance(version, int) or version < 1:
+    if (isinstance(version, bool) or not isinstance(version, int)
+            or not 1 <= version <= MAX_VERSION):
         raise HexagonRecordError(f'{identifier}: invalid versionNumber {version!r}')
     if embedded_version is not None and embedded_version != version:
         raise HexagonRecordError(f'{identifier}: identifier/version mismatch')
@@ -266,10 +287,10 @@ def parse_api_work(raw) -> HexagonWork:
     if not title:
         raise HexagonRecordError(f'{identifier}: missing title')
     abstract = _cap(_clean_block(raw.get('abstract')), MAX_ABSTRACT) or ''
-    authors = [a for a in (_clean_author(x) for x in _list_field(raw, 'authors', identifier)) if a]
-    authors = authors[:MAX_AUTHORS]
-    if not authors:
-        raise HexagonRecordError(f'{identifier}: missing authors')
+    # An author-less record is kept (and shown without authors) rather than
+    # dropped: a skipped work would be lost once the checkpoint moves on.
+    authors = _bounded_authors(
+        a for a in (_clean_author(x) for x in _list_field(raw, 'authors', identifier)) if a)
     published_at = parse_timestamp(raw.get('publishedAt'))
     submitted_at = None
     if raw.get('createdAt'):
@@ -313,19 +334,37 @@ class WorksPage:
     next_cursor: Optional[str]
     has_more: bool
     oldest_published_at: Optional[datetime]
+    total: Optional[int] = None
+    seen_ids: List[str] = field(default_factory=list)
+    unlabelled: int = 0
 
 
 def parse_works_page(payload) -> WorksPage:
     """Parse one cursor page; malformed items are reported, not fatal."""
     if not isinstance(payload, dict) or not isinstance(payload.get('works'), list):
         raise HexagonFeedError('Hexagon works response has no "works" list')
-    page = payload.get('page') if isinstance(payload.get('page'), dict) else {}
-    works, errors, timestamps = [], [], []
+    page = payload.get('page')
+    # A silently changed envelope must not look like the end of the listing,
+    # or one page would pass for a complete walk.
+    if not isinstance(page, dict) or not isinstance(page.get('has_more'), bool):
+        raise HexagonFeedError('Hexagon works response has no valid "page" object')
+    cursor = page.get('next_cursor')
+    cursor = cursor if isinstance(cursor, str) and cursor else None
+    if page['has_more'] and cursor is None:
+        raise HexagonFeedError('Hexagon says more works follow but gives no cursor')
+    total = page.get('total')
+    total = total if isinstance(total, int) and not isinstance(total, bool) \
+        and total >= 0 else None
+    works, errors, timestamps, seen_ids, unlabelled = [], [], [], [], 0
     for raw in payload['works']:
+        label = raw.get('identifier') if isinstance(raw, dict) else None
+        if isinstance(label, str):
+            seen_ids.append(label.strip())
+        else:
+            unlabelled += 1
         try:
             work = parse_api_work(raw)
         except Exception as exc:  # one odd item must not stop the walk
-            label = raw.get('identifier') if isinstance(raw, dict) else None
             message = str(exc) if isinstance(exc, HexagonRecordError) else \
                 f'{label!r}: {type(exc).__name__}: {exc}'
             errors.append(message)
@@ -337,14 +376,15 @@ def parse_works_page(payload) -> WorksPage:
             continue
         works.append(work)
         timestamps.append(work.published_at)
-    cursor = page.get('next_cursor')
-    cursor = cursor if isinstance(cursor, str) and cursor else None
     return WorksPage(
         works=works,
         errors=errors,
         next_cursor=cursor,
-        has_more=bool(page.get('has_more')) and cursor is not None,
+        has_more=page['has_more'],
         oldest_published_at=min(timestamps) if timestamps else None,
+        total=total,
+        seen_ids=seen_ids,
+        unlabelled=unlabelled,
     )
 
 
@@ -521,6 +561,7 @@ def fetch_works_since(
     since: Optional[datetime],
     requester: HexagonRequester,
     max_pages: int,
+    grow_budget: bool = False,
 ) -> FetchResult:
     """Walk ``/api/v1/works`` from the top until ``since`` is passed.
 
@@ -536,6 +577,10 @@ def fetch_works_since(
     A failure on the first page raises.  A later failure returns what was
     walked with ``failure`` set; ``truncated`` means the page budget ran out.
     Neither result is ``complete``.
+
+    A full walk (``since is None``) must see at least as many distinct works
+    as the first page's ``total``; a shortfall is a failure.  With
+    ``grow_budget`` the page budget is raised to cover that total.
     """
     if max_pages < 1:
         raise ValueError('max_pages must be positive')
@@ -543,6 +588,9 @@ def fetch_works_since(
     errors: List[str] = []
     cursor = None
     seen_cursors = set()
+    seen_ids = set()
+    unlabelled = 0
+    expected_total = None
     pages = 0
 
     def result(truncated=False, failure=None):
@@ -559,7 +607,13 @@ def fetch_works_since(
                 raise
             return result(failure=f'page {pages + 1}: {exc}')
         pages += 1
+        if pages == 1 and page.total is not None:
+            expected_total = page.total
+            if grow_budget:
+                max_pages = max(max_pages, math.ceil(page.total / PAGE_LIMIT) + 10)
         errors.extend(page.errors)
+        seen_ids.update(page.seen_ids)
+        unlabelled += page.unlabelled
         for work in page.works:
             if since is not None and work.published_at < since:
                 continue
@@ -569,6 +623,9 @@ def fetch_works_since(
         reached = since is not None and page.oldest_published_at is not None \
             and page.oldest_published_at.date() < since.date()
         if reached or not page.has_more:
+            seen = len(seen_ids) + unlabelled
+            if since is None and expected_total is not None and seen < expected_total:
+                return result(failure=f'full walk saw {seen} of {expected_total} works')
             return result()
         if page.next_cursor in seen_cursors:
             return result(failure=f'page {pages}: Hexagon pagination repeated a cursor')

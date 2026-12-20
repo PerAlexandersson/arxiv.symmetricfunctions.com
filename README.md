@@ -125,7 +125,7 @@ and `hexagon_fetch_state`).
 
 ```bash
 python3 fetch_hexagon.py --recent --days 1 --dry-run   # validate upstream, no DB access
-python3 fetch_hexagon.py --all                          # first fill (about 1,500 works)
+python3 fetch_hexagon.py --all                          # full walk (1,810 works on 2026-12-20)
 python3 fetch_hexagon.py --recent                       # resume from stored checkpoint
 python3 fetch_hexagon.py --identifier 2612.03814        # one work
 ```
@@ -137,10 +137,19 @@ and a degraded fallback when the API fails.
 
 `hexagon_fetch_state.complete_through` records how far back the listing is
 known to be complete. Only a complete API walk that starts at or before it
-moves it forward; `--recent` re-walks from one day before it. An RSS fallback,
-a page-budget stop, a mid-walk failure or a storage error stores what it can,
-leaves the checkpoint alone and exits with status 2 (fatal errors exit 1), so
-the next run closes the gap.
+moves it forward, never past the run's start time; `--recent` re-walks from
+one day before it, and with no checkpoint it walks the full history. A full
+walk must see as many works as the API's `page.total`, and its page budget
+grows to cover that total. An RSS fallback, a page-budget stop, a mid-walk
+failure, a changed page envelope or more than five skipped or unstorable works
+store what they can, leave the checkpoint alone and exit with status 2, so the
+next run closes the gap. Up to five such works are named in
+`hexagon_fetch_state.last_run_status` and the run exits 2, but the checkpoint
+still moves. Fatal errors exit 1.
+
+Hexagon changes some record fields without a new `publishedAt`: withdrawal,
+a declared arXiv ID, probably DOIs and cross-lists. Run a weekly `--all` walk
+(about 37 requests) to refresh those and to retry skipped works.
 
 ### 5. Run the Web Interface
 

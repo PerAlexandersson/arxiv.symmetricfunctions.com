@@ -30,8 +30,10 @@
       <div class="paper-date">
         <span class="hexagon-badge hexagon-badge--small" title="Hexagon work, not arXiv">Hexagon</span>
         {{ work.version_published_at.strftime('%Y-%m-%d') if work.version_published_at else '' }}
-        {% if work.version > 1 %}
-          <span class="version-indicator" title="Hexagon version {{ work.version }}">v{{ work.version }}</span>
+        <a class="hexagon-id" href="{{ work.urls.stable }}" target="_blank" rel="noopener"
+           title="Stable Hexagon identifier (not an arXiv ID)">{{ work.source_id }}</a>
+        {% if work.declaration_marker %}
+          <span class="hexagon-declaration" title="Hexagon declaration: {{ work.authorship_label }}">{{ work.declaration_marker }}</span>
         {% endif %}
       </div>
       <div class="paper-authors">
@@ -47,11 +49,8 @@
         <a href="{{ work.urls.bibtex }}" target="_blank" rel="noopener" title="Hexagon BibTeX entry">BIB</a>
         {% if work.arxiv_twin %}
         <span class="bullet" aria-hidden="true">•</span>
-        {% if work.arxiv_twin_local %}
-        <a href="/paper/{{ work.arxiv_twin }}" title="arXiv version declared by Hexagon">ARXIV</a>
-        {% else %}
-        <a href="https://arxiv.org/abs/{{ work.arxiv_twin }}" target="_blank" rel="noopener" title="arXiv version declared by Hexagon">ARXIV</a>
-        {% endif %}
+        <a href="https://arxiv.org/abs/{{ work.arxiv_twin }}" target="_blank" rel="noopener"
+           title="arXiv {{ work.arxiv_twin }}, as declared by the Hexagon submitter; Hexagon does not verify it">ARXIV (DECLARED)</a>
         {% endif %}
       </div>
     </div>

@@ -56,7 +56,16 @@ CHECKPOINT_OVERLAP = timedelta(days=1)
 # 100 pages of 50 = 5,000 works; at ~150 math.CO works a day that is about
 # a month of catch-up before a run reports truncation.
 DEFAULT_RECENT_PAGES = 100
+# A full walk grows this budget to cover Hexagon's reported total.
 DEFAULT_HISTORY_PAGES = 200
+# A complete walk may advance the checkpoint despite this many per-record
+# problems (malformed or unstorable works).  They are named in the run
+# status, the run exits 2, and the weekly --all walk retries them.  More
+# problems than this suggest a systematic fault, so the checkpoint holds.
+MAX_TOLERATED_RECORD_PROBLEMS = 5
+# Upstream timestamps this far in the future are not trusted for the
+# checkpoint.
+FUTURE_SLACK = timedelta(minutes=10)
 
 EXIT_OK = 0
 EXIT_FATAL = 1
@@ -107,7 +116,7 @@ def get_db_connection():
 
 
 def _is_missing_table(exc) -> bool:
-    return getattr(exc, 'args', (None,))[0] == 1146
+    return tuple(getattr(exc, 'args', ())[:1]) == (1146,)
 
 
 def _authors_json(work: HexagonWork) -> str:
@@ -188,8 +197,12 @@ def upsert_work(cursor, work: HexagonWork) -> Tuple[str, int]:
 
 
 def store_works(conn, works: Iterable[HexagonWork]) -> dict:
-    """Store works transactionally; one bad work is skipped, not fatal."""
-    counts = {'inserted': 0, 'updated': 0, 'unchanged': 0, 'kept-newer': 0, 'errors': 0}
+    """Store works transactionally; one bad work is skipped, not fatal.
+
+    ``failed`` lists the source IDs that could not be stored.
+    """
+    counts = {'inserted': 0, 'updated': 0, 'unchanged': 0, 'kept-newer': 0, 'errors': 0,
+              'failed': []}
     cursor = conn.cursor()
     try:
         for work in works:
@@ -206,6 +219,7 @@ def store_works(conn, works: Iterable[HexagonWork]) -> dict:
                 cursor.execute('ROLLBACK TO SAVEPOINT hexagon_one_work')
                 cursor.execute('RELEASE SAVEPOINT hexagon_one_work')
                 counts['errors'] += 1
+                counts['failed'].append(work.source_id)
                 print(f'  Error processing {work.source_id}: {exc}')
         conn.commit()
     except Exception:
@@ -252,11 +266,18 @@ def record_run(conn, complete_through: Optional[datetime], status: str):
 
 
 def next_checkpoint(old: Optional[datetime], since: Optional[datetime],
-                    walk_complete: bool, newest: Optional[datetime]) -> Optional[datetime]:
-    """Advance only after a complete walk that leaves no gap behind it."""
+                    walk_complete: bool, newest: Optional[datetime],
+                    now: Optional[datetime] = None) -> Optional[datetime]:
+    """Advance only after a complete walk that leaves no gap behind it.
+
+    The checkpoint never moves past ``now``: a future-dated upstream record
+    would otherwise make every later run skip real works.
+    """
     contiguous = since is None or (old is not None and since <= old)
     if not walk_complete or not contiguous:
         return old
+    if newest is not None and now is not None:
+        newest = min(newest, now)
     candidates = [t for t in (old, newest) if t is not None]
     return max(candidates) if candidates else old
 
@@ -288,7 +309,11 @@ def report_rss_coverage(conn, requester, rss_works=None):
     if not ids:
         print('  Hexagon RSS coverage: feed is empty.')
         return
-    stored = stored_identifiers(conn, ids)
+    try:
+        stored = stored_identifiers(conn, ids)
+    except Exception as exc:
+        print(f'  WARNING: Could not check Hexagon RSS coverage: {exc}')
+        return
     missing = [i for i in ids if i not in stored]
     if missing:
         preview = ', '.join(f'hexagon:{i}' for i in missing[:10])
@@ -324,6 +349,7 @@ def fetch_recent(days=None, all_history=False, max_pages=None, dry_run=False,
     if days is not None and days < 1:
         raise ValueError('days must be positive')
     requester = requester or HexagonRequester()
+    run_started = _utcnow()
     conn = None if dry_run else connect()
     try:
         old_checkpoint = None if conn is None else read_complete_through(conn)
@@ -342,11 +368,14 @@ def fetch_recent(days=None, all_history=False, max_pages=None, dry_run=False,
         since_text = f'since {since.isoformat(sep=" ")} UTC' if since else '(full history)'
         print(f'Fetching Hexagon math.CO works {since_text} (at most {max_pages} pages)...')
 
-        problems = []
+        problems = []       # problems that hold the checkpoint
+        record_problems = []  # per-record problems, tolerated in small numbers
+        record_problem_count = 0
         rss_works = None
         result = None
         try:
-            result = fetch_works_since(since, requester, max_pages)
+            result = fetch_works_since(since, requester, max_pages,
+                                       grow_budget=since is None)
         except Exception as api_error:
             problems.append(f'API failed ({type(api_error).__name__}: {api_error})')
             print(f'WARNING: Hexagon API fetch failed: {api_error}')
@@ -361,10 +390,16 @@ def fetch_recent(days=None, all_history=False, max_pages=None, dry_run=False,
             print(f'Hexagon API returned {len(works)} works in {result.pages} pages.')
             for error in result.errors:
                 print(f'  WARNING: Skipped malformed Hexagon work: {error}')
+                record_problems.append(f'skipped {error}')
+                record_problem_count += 1
             if result.truncated:
-                problems.append(f'stopped after {max_pages} pages before the checkpoint')
-                print(f'  WARNING: Stopped after {max_pages} pages before reaching the '
+                problems.append(f'stopped after {result.pages} pages before the checkpoint')
+                print(f'  WARNING: Stopped after {result.pages} pages before reaching the '
                       f'checkpoint; rerun with a larger --max-pages.')
+            newest = result.newest_published_at
+            if newest is not None and newest > run_started + FUTURE_SLACK:
+                print(f'  WARNING: Hexagon lists a work published in the future ({newest} '
+                      f'UTC); the checkpoint is capped at the run start.')
             if result.failure:
                 problems.append(f'API failed mid-walk ({result.failure})')
                 print(f'  WARNING: Hexagon API failed mid-walk: {result.failure}')
@@ -374,14 +409,21 @@ def fetch_recent(days=None, all_history=False, max_pages=None, dry_run=False,
             return None
 
         counts = store_works(conn, works)
+        failed = counts.pop('failed', [])
         _print_summary(counts)
         if counts['errors']:
-            problems.append(f"{counts['errors']} works could not be stored")
+            record_problems.append('not stored: ' + (', '.join(failed) or
+                                                    f"{counts['errors']} works"))
+            record_problem_count += counts['errors']
+        if record_problem_count > MAX_TOLERATED_RECORD_PROBLEMS:
+            problems.append(f'{record_problem_count} works skipped or not stored')
 
-        walk_complete = result is not None and result.complete and not counts['errors']
+        walk_complete = result is not None and result.complete and not problems
         new_checkpoint = next_checkpoint(
             old_checkpoint, since, walk_complete,
-            result.newest_published_at if result is not None else None)
+            result.newest_published_at if result is not None else None,
+            now=run_started)
+        problems.extend(record_problems)
         status = 'complete' if not problems else 'degraded: ' + '; '.join(problems)
         record_run(conn, new_checkpoint, status)
         if new_checkpoint != old_checkpoint:
@@ -407,6 +449,7 @@ def fetch_one(identifier, dry_run=False, requester=None, connect=get_db_connecti
     conn = connect()
     try:
         counts = store_works(conn, [work])
+        counts.pop('failed', None)
         _print_summary(counts)
         return dict(counts, complete=not counts['errors'],
                     problems=['work could not be stored'] if counts['errors'] else [])
@@ -418,7 +461,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(
         description='Fetch Hexagon math.CO works',
         epilog='Exit status: 0 complete, 1 fatal error, 2 degraded run '
-               '(stored what it could; checkpoint not advanced).')
+               '(stored what it could; a failed or partial walk keeps the '
+               'checkpoint, a few skipped works do not).')
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--recent', action='store_true', help='Resume from the stored checkpoint')
     mode.add_argument('--all', action='store_true', help='Walk the whole math.CO listing')

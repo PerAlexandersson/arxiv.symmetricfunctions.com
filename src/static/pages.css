@@ -817,9 +817,27 @@
   vertical-align: middle;
 }
 .hexagon-badge--small { font-size: 0.7rem; margin-right: 0.3rem; }
-.paper--hexagon { border-left: 3px solid #6b3fa0; padding-left: 0.6rem; }
+.paper--hexagon { border-left: 3px solid #6b3fa0; background: #f7f2fc; }
+.paper--hexagon .paper-abstract { white-space: pre-line; }
+.hexagon-id {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.78rem;
+  color: #6b3fa0;
+  margin-left: 0.3rem;
+}
+.hexagon-declaration {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0 0.4em;
+  border: 1px solid #6b3fa0;
+  border-radius: 3px;
+  color: #6b3fa0;
+  font-size: 0.7rem;
+}
 .hexagon-intro { color: var(--c-muted, #666); font-size: 0.9rem; max-width: 50rem; }
 .hexagon-meta { font-size: 0.85rem; color: var(--c-muted, #666); margin: 0.4rem 0; }
 .hexagon-attribution { font-style: italic; }
 :root.dark .hexagon-badge { background: #9b6fd0; color: #111; }
-:root.dark .paper--hexagon { border-left-color: #9b6fd0; }
+:root.dark .paper--hexagon { border-left-color: #9b6fd0; background: #241b30; }
+:root.dark .hexagon-id { color: #c3a5e8; }
+:root.dark .hexagon-declaration { border-color: #9b6fd0; color: #c3a5e8; }

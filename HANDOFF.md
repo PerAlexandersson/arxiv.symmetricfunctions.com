@@ -1,6 +1,42 @@
 # Handoff
 
-## Merged, not yet deployed — Hexagon math.CO feed, 2026-12-18
+## Merged, not yet deployed — Hexagon math.CO feed, 2026-12-18 (updated 12-20)
+
+**Supervisor runbook: `docs/HEXAGON_SUPERVISOR_ROLLOUT.md`** (backup, migration,
+deploy, first full-history fetch, two cron lines, checks, rollback).
+
+Second Fable review (2026-12-20) of `b01ad10..869eb09`, all fixed on main:
+- A changed page envelope (no `page`, non-bool `has_more`, `has_more` without
+  a cursor) is now an error, not "end of listing".
+- A full walk must see `page.total` works, and its page budget grows to cover
+  the total.
+- The checkpoint never moves past the run start, so a future `publishedAt`
+  cannot poison it.
+- Author names are capped at 200 characters, `authors_json` at 16,000, and
+  `versionNumber` at 9999. Author-less works are kept, not dropped.
+- One policy for per-record problems (malformed or unstorable): up to five
+  are named in `last_run_status` and give exit 2, but the checkpoint advances
+  (the weekly `--all` retries them). More than five hold the checkpoint.
+- The declared arXiv twin is unverified upstream, so it is now
+  "ARXIV (DECLARED)" to arxiv.org, never `/paper/`. The view no longer reads
+  `papers`.
+- `hexagon:IDvN` and a "no human author claimed" or "human + AI text" chip are
+  visible without expanding.
+- Cards have a lavender tint; abstracts keep paragraph breaks; padding matches
+  arXiv cards.
+- `_is_missing_table` tolerates exceptions without args. An RSS-coverage DB
+  error is now a warning.
+- Upstream changes the arXiv twin, withdrawal and probably other fields without
+  a new `publishedAt`, so a weekly `--all` cron is added.
+  The list does carry `status` (9 `withdrawn` seen), so the weekly walk covers
+  withdrawals. The earlier "no withdrawnAt" note is moot.
+
+Verification: 259 tests pass (4 opt-in skips). With `HEXAGON_TEST_DB_HOST=db`,
+all 55 Hexagon tests pass on MariaDB. The files parse at Python 3.9 but were
+not executed under 3.9. A live local `--all` saw 1,810 of 1,810 works over
+37 pages: 206 inserted, 26 updated, 1,578 unchanged, 0 errors. A resume then
+found 160 unchanged. Of the stored works, 1,244 say "no human author claimed",
+539 are mixed and 27 are human-written.
 
 Per authorized the rollout on 2026-12-18. `hexagon-feed` (7fb0409, 41e5946)
 is fast-forwarded into `main` and pushed. The local migration is applied, and a
@@ -53,9 +89,8 @@ Review: Fable reviewed 7fb0409. Fixed in the follow-up commit:
 7. Ignored CLI flag combinations are rejected.
 
 Mutation checks confirm the new tests fail when 1, 2, the one-day overlap or
-RSS status preservation is broken. Not fixed (follow-up): withdrawals. The list
-endpoint has no `withdrawnAt`, so a withdrawn work stays listed until upstream
-bumps it. A periodic `/api/v1/works/{id}` re-check is needed.
+RSS status preservation is broken. Withdrawals: superseded by the weekly
+`--all` walk (see the 12-20 update above).
 
 Verification:
 - **Tests:** 250 Python tests pass, four opt-in skips. With
@@ -88,7 +123,8 @@ Upstream limitations (observed 2026-12-18):
 
 Not included (follow-ups): keyword tagging, search, author pages, feeds, lists
 and `/api/v1` for Hexagon works; mixing them into the main arXiv listing;
-withdrawal re-checks.
+storing Hexagon's `tools` field; a per-ID re-check of stored works that
+vanish from a complete `--all` walk.
 
 Follow-up commit after the merge: a refresh that rewrites identical values
 now counts as "unchanged" (PyMySQL reports changed rows), so the log no longer
@@ -101,19 +137,10 @@ checkpoint held, exit 0. `/hexagon` renders 20 cards with a next-page link.
 Four Hexagon IDs equal stored arXiv base IDs, and those `papers` rows stayed
 untouched (82,505 papers before and after). 21 works declare an arXiv twin.
 
-Remaining production steps (authorized; need a working SSH agent in Docker,
-or run from the host):
-1. Back up production code/config and a consistent DB dump, as for earlier
-   migrations, under `~/domains/arxiv.symmetricfunctions.com/backups/`.
-2. Apply `database/migrate_hexagon_works.sql` on production. It is additive
-   and idempotent, and creates `hexagon_works` and `hexagon_fetch_state`.
-3. Deploy with `./sync_to_prod.sh` from clean `main`.
-4. Run `fetch_hexagon.py --recent` once with the cron Python 3.9. With no
-   checkpoint it walks the full history (about 33 pages).
-5. Add the cron entry and record it in `CRONJOBS.md`:
-   `50 6 * * * cd ~/domains/arxiv.symmetricfunctions.com/src && ~/virtualenv/domains/arxiv.symmetricfunctions.com/3.9/bin/python3 fetch_hexagon.py --recent >> ~/logs/hexagon-update.log 2>&1`.
-   Exit 2 means degraded and is logged. Hexagon publishes daily, so it runs
-   every day, unlike the Tuesday–Saturday arXiv fetch.
+Remaining production steps (authorized): see
+`docs/HEXAGON_SUPERVISOR_ROLLOUT.md`. They need the host SSH agent. The deploy
+also ships `4a63699` (author-name cleaning at ingestion); its
+`clean_author_names.py --apply` still awaits Per.
 
 ## Completed — production DOI corrections, 2026-12-16
 

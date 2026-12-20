@@ -459,7 +459,8 @@ class StorageTests(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             counts = fetch_hexagon.store_works(conn, works)
         self.assertEqual(counts, {'inserted': 2, 'updated': 0, 'unchanged': 0,
-                                  'kept-newer': 0, 'errors': 1})
+                                  'kept-newer': 0, 'errors': 1,
+                                  'failed': ['hexagon:2612.03640v3']})
         self.assertIn(('ROLLBACK TO SAVEPOINT hexagon_one_work', None), cursor.queries)
         self.assertEqual(conn.commits, 1)
         self.assert_never_touches_papers(cursor)
@@ -531,9 +532,12 @@ class FetchFlowTests(unittest.TestCase):
         # 2612.03640 (12-18 01:14) is only inside the window thanks to the overlap.
         self.assertEqual(sorted(w.identifier for w in stored), ['2612.03640', '2612.03814'])
         self.assertIn('since 2026-12-17 05:00:00 UTC', out)
-        self.assertTrue(outcome['complete'])
+        # The fixture's one malformed work is reported (exit 2) but, being a
+        # single record, does not hold the checkpoint.
+        self.assertFalse(outcome['complete'])
         self.assertEqual(state_write(cursor)[0], datetime(2026, 12, 18, 9, 8, 31))
-        self.assertEqual(state_write(cursor)[2], 'complete')
+        self.assertEqual(state_write(cursor)[2],
+                         "degraded: skipped Invalid Hexagon identifier: '2612.3640'")
         self.assertIn('1 missing of 3 announced works: hexagon:2612.03900', out)
         self.assertIn('Skipped malformed Hexagon work', out)
 
@@ -551,7 +555,7 @@ class FetchFlowTests(unittest.TestCase):
         self.assertIn('all 3 announced works are stored', out)
         self.assertTrue(conn.closed)
 
-    def test_truncation_and_storage_errors_hold_the_checkpoint(self):
+    def test_truncation_and_many_record_errors_hold_the_checkpoint(self):
         old = datetime(2026, 12, 1)
         rss = fixture_bytes('rss_math.CO.xml')
         outcome, _, cursor, _, _ = self.run_fetch(
@@ -560,17 +564,27 @@ class FetchFlowTests(unittest.TestCase):
         self.assertEqual(state_write(cursor)[0], old)
         self.assertIn('stopped after 1 pages', outcome['problems'][0])
 
+        # One unstorable work (plus the fixture's malformed one) is reported
+        # but cannot pin the checkpoint for ever.
         outcome, _, cursor, _, _ = self.run_fetch(
             FixtureRequester(pages=full_pages(), rss=rss), old,
-            store_counts={'inserted': 2, 'errors': 1})
+            store_counts={'inserted': 2, 'errors': 1, 'failed': ['hexagon:2612.03640v3']})
+        self.assertFalse(outcome['complete'])
+        self.assertEqual(state_write(cursor)[0], datetime(2026, 12, 18, 9, 8, 31))
+        self.assertIn('not stored: hexagon:2612.03640v3', state_write(cursor)[2])
+
+        # Beyond the tolerance a systematic fault is assumed and it holds.
+        outcome, _, cursor, _, _ = self.run_fetch(
+            FixtureRequester(pages=full_pages(), rss=rss), old,
+            store_counts={'inserted': 0, 'errors': fetch_hexagon.MAX_TOLERATED_RECORD_PROBLEMS})
         self.assertFalse(outcome['complete'])
         self.assertEqual(state_write(cursor)[0], old)
+        self.assertIn('works skipped or not stored', outcome['problems'][0])
 
     def test_days_window_advances_only_when_it_covers_the_checkpoint(self):
         rss = fixture_bytes('rss_math.CO.xml')
         outcome, _, cursor, _, _ = self.run_fetch(
             FixtureRequester(pages=full_pages(), rss=rss), datetime(2020, 1, 1), days=3650)
-        self.assertTrue(outcome['complete'])
         self.assertEqual(state_write(cursor)[0], datetime(2026, 12, 18, 9, 8, 31))
         # A one-day window starting after an old checkpoint would leave a gap.
         old = datetime(2026, 12, 1)
@@ -632,6 +646,102 @@ class FetchFlowTests(unittest.TestCase):
             self.assertEqual(raised.exception.code, 2)
 
 
+def one_work(identifier='2612.04101', published='2026-12-18 08:00:00', **extra):
+    raw = dict(fixture_json('works_page1.json')['works'][0])
+    raw.update(identifier=identifier, id=f'hexagon:{identifier}v1', versionNumber=1,
+               publishedAt=published, **extra)
+    return raw
+
+
+def envelope(works, has_more=False, cursor=None, total=None):
+    page = {'limit': 50, 'next_cursor': cursor, 'has_more': has_more}
+    if total is not None:
+        page['total'] = total
+    return {'works': works, 'page': page}
+
+
+class SecondReviewTests(unittest.TestCase):
+    """Regressions for the second (2026-12-20) review."""
+
+    def test_changed_page_envelope_is_an_error_not_the_end(self):
+        works = [one_work()]
+        for payload in ({'works': works},
+                        {'works': works, 'page': {'has_more': 'yes'}},
+                        {'works': works, 'page': {'has_more': True}},
+                        {'works': works, 'page': {'has_more': True, 'cursor': 'renamed'}}):
+            with self.assertRaises(HexagonFeedError):
+                parse_works_page(payload)
+        # On the first page that sends the run to the RSS fallback.
+        with self.assertRaises(HexagonFeedError):
+            hexagon_feed.fetch_works_since(
+                None, FixtureRequester(pages={None: {'works': works}}), 5)
+
+    def test_full_walk_shortfall_against_total_is_a_failure(self):
+        requester = FixtureRequester(pages={None: envelope([one_work()], total=3)})
+        result = hexagon_feed.fetch_works_since(None, requester, 5)
+        self.assertFalse(result.complete)
+        self.assertIn('saw 1 of 3', result.failure)
+        # An incremental walk is not compared with the listing total.
+        result = hexagon_feed.fetch_works_since(datetime(2026, 12, 18), requester, 5)
+        self.assertTrue(result.complete)
+
+    def test_full_walk_budget_grows_to_cover_the_total(self):
+        pages = {None: envelope([one_work('2612.04101')], True, 'c2', total=3),
+                 'c2': envelope([one_work('2612.04102')], True, 'c3', total=3),
+                 'c3': envelope([one_work('2612.04103')], total=3)}
+        result = hexagon_feed.fetch_works_since(None, FixtureRequester(pages=pages), 1,
+                                                grow_budget=True)
+        self.assertTrue(result.complete)
+        self.assertEqual(result.pages, 3)
+        result = hexagon_feed.fetch_works_since(None, FixtureRequester(pages=pages), 1)
+        self.assertTrue(result.truncated)
+
+    def test_oversized_names_and_versions_cannot_poison_storage(self):
+        many = [{'name': 'N' * 70000, 'orcid': None}] + \
+            [{'name': f'Author {i} ' + 'x' * 150} for i in range(299)]
+        work = hexagon_feed.parse_api_work(one_work(authors=many))
+        self.assertEqual(len(work.authors[0].name), hexagon_feed.MAX_AUTHOR_NAME)
+        self.assertLessEqual(len(fetch_hexagon._authors_json(work)),
+                             hexagon_feed.MAX_AUTHORS_JSON_CHARS)
+        with self.assertRaises(HexagonRecordError):
+            hexagon_feed.parse_api_work(dict(one_work(), id=None, versionNumber=70000))
+
+    def test_author_less_work_is_kept(self):
+        work = hexagon_feed.parse_api_work(one_work(authors=[]))
+        self.assertEqual(work.authors, [])
+
+    def test_future_timestamp_cannot_push_the_checkpoint_ahead(self):
+        now = datetime(2026, 12, 18, 12, 0)
+        future = datetime(2027, 6, 1)
+        self.assertEqual(fetch_hexagon.next_checkpoint(None, None, True, future, now=now), now)
+        old = datetime(2026, 12, 1)
+        pages = {None: envelope([one_work(published='2027-06-01 00:00:00'),
+                                 one_work('2612.04102', published='2026-11-29 00:00:00')])}
+        cursor = RecordingCursor(fetchone_values=[(old,)])
+        out = io.StringIO()
+        with redirect_stdout(out), \
+                mock.patch.object(fetch_hexagon, 'store_works', return_value=dict(COUNTS)), \
+                mock.patch.object(fetch_hexagon, 'stored_identifiers', return_value=set()), \
+                mock.patch.object(fetch_hexagon, '_utcnow', return_value=now):
+            fetch_hexagon.fetch_recent(requester=FixtureRequester(pages=pages, rss=None),
+                                       connect=lambda: RecordingConnection(cursor))
+        self.assertEqual(state_write(cursor)[0], now)
+        self.assertIn('published in the future', out.getvalue())
+
+    def test_missing_table_check_tolerates_exceptions_without_args(self):
+        self.assertFalse(fetch_hexagon._is_missing_table(RuntimeError()))
+        self.assertTrue(fetch_hexagon._is_missing_table(
+            pymysql.err.ProgrammingError(1146, 'missing')))
+
+    def test_rss_coverage_db_error_is_a_warning(self):
+        out = io.StringIO()
+        with redirect_stdout(out), mock.patch.object(
+                fetch_hexagon, 'stored_identifiers', side_effect=pymysql.err.OperationalError(2013)):
+            fetch_hexagon.report_rss_coverage(
+                None, None, parse_rss(fixture_bytes('rss_math.CO.xml'))[0])
+        self.assertIn('Could not check Hexagon RSS coverage', out.getvalue())
+
+
 class HexagonPageTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -662,8 +772,7 @@ class HexagonPageTests(unittest.TestCase):
 
     def test_listing_marks_and_links_hexagon_works(self):
         rows = [self.row(w) for w in page1_works()]
-        cursor = self.FakeCursor(fetchone_values=[{'count': 3}],
-                                 fetchall_values=[rows, [{'arxiv_base_id': '2612.25267'}]])
+        cursor = self.FakeCursor(fetchone_values=[{'count': 3}], fetchall_values=[rows])
         with mock.patch('hexagon_views.get_db_connection',
                         return_value=self.FakeConnection(cursor)):
             response = self.client.get('/hexagon')
@@ -677,15 +786,21 @@ class HexagonPageTests(unittest.TestCase):
         self.assertIn('hexagonmath.org perpetual, non-exclusive license', page)
         self.assertIn('href="https://orcid.org/0000-0002-1825-0097"', page)
         self.assertIn('No human author claimed', page)
+        # The source ID and the declaration are visible without expanding.
+        collapsed = re.sub(r'(?s)<details.*?</details>', '', page)
+        self.assertIn('class="hexagon-id"', collapsed)
+        self.assertIn('no human author claimed</span>', collapsed)
         # A Hexagon identifier must never be presented as an arXiv paper.
         for wrong in ('/paper/2612.03814', 'arxiv.org/abs/2612.03814',
                       'arxiv.org/pdf/2612.03814', '/paper/2612.03640'):
             self.assertNotIn(wrong, page)
-        # Hexagon's declared arXiv twin links to the local arXiv record.
-        self.assertIn('href="/paper/2612.25267"', page)
-        twin_lookup = cursor.queries[-1]
-        self.assertIn('FROM papers WHERE arxiv_base_id IN', ' '.join(twin_lookup[0].split()))
-        self.assertEqual(twin_lookup[1], ('2612.25267',))
+        # Hexagon's declared (unverified) arXiv twin goes to arxiv.org and is
+        # labelled as declared; it never routes to a record on this site, and
+        # the view does not read the papers table at all.
+        self.assertNotIn('href="/paper/', page)
+        self.assertIn('href="https://arxiv.org/abs/2612.25267"', page)
+        self.assertIn('ARXIV (DECLARED)', page)
+        self.assertFalse(any('papers' in q for q, _ in cursor.queries))
 
     def test_missing_table_shows_unavailable_page(self):
         cursor = self.FakeCursor()
@@ -757,7 +872,8 @@ class HexagonDatabaseTests(unittest.TestCase):
 
         # 1. First run: no checkpoint, so the whole history is walked.
         outcome, out = self.fetch(FixtureRequester(pages=full_pages(), rss=rss))
-        self.assertTrue(outcome['complete'], out)
+        # Only the fixture's single malformed work is reported.
+        self.assertEqual(len(outcome['problems']), 1, out)
         self.assertEqual(outcome['inserted'], 4)
         checkpoint = datetime(2026, 12, 18, 9, 8, 31)
         self.assertEqual(fetch_hexagon.read_complete_through(self.conn), checkpoint)
@@ -777,7 +893,7 @@ class HexagonDatabaseTests(unittest.TestCase):
         # before the newest (RSS-inserted) row.
         outcome, out = self.fetch(FixtureRequester(pages=full_pages(), rss=rss))
         self.assertIn('since 2026-12-17 09:08:31 UTC', out)
-        self.assertTrue(outcome['complete'], out)
+        self.assertEqual(len(outcome['problems']), 1, out)
         self.assertEqual(fetch_hexagon.read_complete_through(self.conn), checkpoint)
 
         rows = {r[0]: r[1:] for r in self.query(
