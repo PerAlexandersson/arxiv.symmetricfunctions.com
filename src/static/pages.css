@@ -818,6 +818,12 @@
 }
 .hexagon-badge--small { font-size: 0.7rem; margin-right: 0.3rem; }
 .paper--hexagon { border-left: 3px solid #6b3fa0; background: #f7f2fc; }
+.paper--hexagon .paper-date {
+  white-space: normal;
+  max-width: 100%;
+  flex-shrink: 1;
+  overflow-wrap: anywhere;
+}
 .paper--hexagon .paper-abstract { white-space: pre-line; }
 .hexagon-id {
   font-family: var(--font-mono, ui-monospace, monospace);
